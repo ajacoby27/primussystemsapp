@@ -1,7 +1,7 @@
 // scripts/telemetry/convert.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { convert, extractMeta } from './convert.js';
+import { convert, convertSession, extractMeta } from './convert.js';
 import { makeFakeIbt, IBT_TYPE } from './fake-ibt.js';
 
 const F = IBT_TYPE.float, I = IBT_TYPE.int, D = IBT_TYPE.double;
@@ -33,12 +33,15 @@ function threeLapBuffer() {
     { name: 'Throttle', type: F, values: [1, 1, 0.5, 0.5, 1, 1] },
     { name: 'Brake', type: F, values: [0, 0, 0.5, 0.5, 0, 0] },
     { name: 'Gear', type: I, values: [4, 5, 3, 3, 4, 5] },
+    { name: 'SteeringWheelAngle', type: F, values: [0, Math.PI / 2, -Math.PI / 4, 0, 0, 0] },
     { name: 'LatAccel', type: F, values: [9.81, 0, 9.81, 0, 9.81, 0] },
     { name: 'LongAccel', type: F, values: [0, -9.81, 0, 0, 0, 0] },
-    { name: 'LFtempCM', type: F, values: [80, 82, 84, 86, 88, 90] },
-    { name: 'RFtempCM', type: F, values: [81, 83, 85, 87, 89, 91] },
-    { name: 'LRtempCM', type: F, values: [78, 79, 80, 81, 82, 83] },
-    { name: 'RRtempCM', type: F, values: [77, 78, 79, 80, 81, 82] },
+    // carcass (CM) is frozen in real telemetry; converter must use tread (M)
+    { name: 'LFtempCM', type: F, values: [60, 60, 60, 60, 60, 60] },
+    { name: 'LFtempM', type: F, values: [80, 82, 84, 86, 88, 90] },
+    { name: 'RFtempM', type: F, values: [81, 83, 85, 87, 89, 91] },
+    { name: 'LRtempM', type: F, values: [78, 79, 80, 81, 82, 83] },
+    { name: 'RRtempM', type: F, values: [77, 78, 79, 80, 81, 82] },
   ], { sessionYaml: SAMPLE_YAML });
 }
 
@@ -76,7 +79,8 @@ test('convert applies unit conversions and channel mapping', () => {
   assert.deepEqual(json.channels.throttle, [1, 1]);
   assert.equal(json.channels.latG[0], 1);              // 9.81 m/s² → 1.00 g
   assert.equal(json.channels.longG[1], -1);            // -9.81 → -1.00 g
-  assert.deepEqual(json.channels.tyreTemp.LF, [80, 82]);
+  assert.deepEqual(json.channels.steering, [0, 90]);   // 0, π/2 rad → degrees
+  assert.deepEqual(json.channels.tyreTemp.LF, [80, 82]); // from tread *tempM, not frozen *tempCM
   assert.equal(json.channels.tyreLoad, undefined);     // not in .ibt → omitted
   assert.equal(json.axis.dist.length, 2);
 });
@@ -96,4 +100,21 @@ test('convert builds a filesystem-safe suggested name', () => {
 test('convert throws on a file with no usable laps', () => {
   const buf = makeFakeIbt([{ name: 'Speed', type: F, values: [10, 20] }]);
   assert.throws(() => convert(buf), /no lap/i);
+});
+
+test('convertSession emits a v2 file with every lap', () => {
+  const { json, chosenLap, laps, suggestedName } = convertSession(threeLapBuffer());
+  assert.equal(json.format, 'primus-telemetry-v2');
+  assert.equal(json.meta.car, 'Ferrari 296 GT3');
+  assert.equal(json.meta.lap, undefined);              // session-level meta, no single lap
+  assert.equal(json.laps.length, 3);                   // all three laps present
+  assert.deepEqual(json.laps.map((l) => l.lap), [1, 2, 3]);
+  assert.equal(chosenLap, 1);                          // fastest complete lap noted
+  assert.equal(json.laps[0].lapTime, '0:02.000');
+  assert.equal(json.laps[2].complete, false);
+  // per-lap channels carry through with the v1 mappings
+  assert.deepEqual(json.laps[0].channels.speed, [144, 151]);
+  assert.deepEqual(json.laps[0].channels.tyreTemp.LF, [80, 82]);
+  assert.equal(laps.length, 3);
+  assert.equal(suggestedName, 'ferrari-296-gt3-spa-francorchamps-3laps.json');
 });

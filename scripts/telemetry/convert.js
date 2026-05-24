@@ -82,16 +82,21 @@ function splitLaps(lapArr, timeArr, recordCount) {
 
 // channel name -> { var, fn } ; fn maps a raw value to the stored value.
 const SCALAR = {
-  speed:    { v: 'Speed',     fn: (x) => round(x * 3.6, 0) },
-  throttle: { v: 'Throttle',  fn: (x) => round(x, 3) },
-  brake:    { v: 'Brake',     fn: (x) => round(x, 3) },
-  gear:     { v: 'Gear',      fn: (x) => Math.round(x) },
-  latG:     { v: 'LatAccel',  fn: (x) => round(x / G, 2) },
-  longG:    { v: 'LongAccel', fn: (x) => round(x / G, 2) },
-  lat:      { v: 'Lat',       fn: (x) => round(x, 6) },
-  lon:      { v: 'Lon',       fn: (x) => round(x, 6) },
+  speed:    { v: 'Speed',              fn: (x) => round(x * 3.6, 0) },
+  throttle: { v: 'Throttle',           fn: (x) => round(x, 3) },
+  brake:    { v: 'Brake',              fn: (x) => round(x, 3) },
+  gear:     { v: 'Gear',               fn: (x) => Math.round(x) },
+  steering: { v: 'SteeringWheelAngle', fn: (x) => round(x * 180 / Math.PI, 1) }, // rad -> deg
+  latG:     { v: 'LatAccel',           fn: (x) => round(x / G, 2) },
+  longG:    { v: 'LongAccel',          fn: (x) => round(x / G, 2) },
+  lat:      { v: 'Lat',                fn: (x) => round(x, 6) },
+  lon:      { v: 'Lon',                fn: (x) => round(x, 6) },
 };
-const TYRE = { LF: 'LFtempCM', RF: 'RFtempCM', LR: 'LRtempCM', RR: 'RRtempCM' };
+// Tread (surface) middle temps — these update live. The carcass *tempCM
+// channels are frozen in iRacing telemetry, so we deliberately avoid them.
+const TYRE = { LF: 'LFtempM', RF: 'RFtempM', LR: 'LRtempM', RR: 'RRtempM' };
+
+const MIN_LAP_SAMPLES = 2;   // skip only truly degenerate 0/1-sample segments
 
 function sliceMap(arr, a, b, fn) {
   const out = [];
@@ -99,52 +104,13 @@ function sliceMap(arr, a, b, fn) {
   return out;
 }
 
-// convert(Buffer, {lap?}) -> { json, suggestedName, laps, chosenLap }
-export function convert(buf, opts = {}) {
-  const ibt = parseIbt(buf);
-  const n = ibt.recordCount;
-  if (!n) throw new Error('No telemetry records in file.');
-
-  const lapArr = ibt.getVar('Lap');
-  const timeArr = ibt.getVar('SessionTime');
-  if (!lapArr) throw new Error('No lap data found in file (missing Lap channel).');
-  const laps = splitLaps(lapArr, timeArr, n);
-
-  const lapsOut = laps.map((l) => ({
-    lap: l.lap,
-    timeSec: l.timeSec,
-    timeStr: l.complete ? fmtLapMs(l.timeSec * 1000) : null,
-    complete: l.complete,
-  }));
-
-  // Choose the lap: explicit arg, else fastest complete, else longest segment.
-  let chosen;
-  if (opts.lap != null) {
-    chosen = laps.find((l) => l.lap === Number(opts.lap));
-    if (!chosen) throw new Error('Lap ' + opts.lap + ' not found in this file.');
-  } else {
-    const complete = laps.filter((l) => l.complete);
-    if (complete.length) {
-      chosen = complete.reduce((a, b) => (b.timeSec < a.timeSec ? b : a));
-    } else {
-      // fall back to the segment with the most samples
-      chosen = laps.reduce((a, b) =>
-        (b.endIdx - b.startIdx) > (a.endIdx - a.startIdx) ? b : a, laps[0]);
-      if (!chosen) throw new Error('No lap data found in file.');
-    }
-  }
-
-  const a = chosen.startIdx, b = chosen.endIdx;
-  const meta = extractMeta(ibt.sessionYaml);
-
-  // axis
-  const distVar = ibt.getVar('LapDist');
+// Build one lap's {lap, lapTime, complete, axis, channels} from a segment.
+function buildLap(ibt, seg, distVar, timeArr) {
+  const a = seg.startIdx, b = seg.endIdx;
   const dist = distVar ? sliceMap(distVar, a, b, (x) => round(x, 1))
                        : Array.from({ length: b - a + 1 }, (_, i) => i);
   const time = timeArr ? sliceMap(timeArr, a, b, (x) => round(x - timeArr[a], 3))
                        : Array.from({ length: b - a + 1 }, (_, i) => i);
-
-  // channels (only those whose source var exists)
   const channels = {};
   for (const [name, def] of Object.entries(SCALAR)) {
     const v = ibt.getVar(def.v);
@@ -157,19 +123,76 @@ export function convert(buf, opts = {}) {
   }
   if (Object.keys(tyreTemp).length) channels.tyreTemp = tyreTemp;
   // tyreLoad is intentionally not produced (not in standard .ibt).
-
-  const lapTime = chosen.complete ? fmtLapMs(chosen.timeSec * 1000) : null;
-  const json = {
-    format: 'primus-telemetry-v1',
-    meta: {
-      car: meta.car, track: meta.track, driver: meta.driver,
-      lap: chosen.lap, lapTime: lapTime,
-      date: new Date().toISOString(),
-    },
+  return {
+    lap: seg.lap,
+    lapTime: seg.complete ? fmtLapMs(seg.timeSec * 1000) : null,
+    complete: seg.complete,
     axis: { dist, time },
     channels,
   };
+}
 
+// Shared front-end: parse, split, pick the fastest complete lap.
+function prepare(buf) {
+  const ibt = parseIbt(buf);
+  const n = ibt.recordCount;
+  if (!n) throw new Error('No telemetry records in file.');
+  const lapArr = ibt.getVar('Lap');
+  const timeArr = ibt.getVar('SessionTime');
+  if (!lapArr) throw new Error('No lap data found in file (missing Lap channel).');
+  const laps = splitLaps(lapArr, timeArr, n);
+  const meta = extractMeta(ibt.sessionYaml);
+  const distVar = ibt.getVar('LapDist');
+  return { ibt, laps, meta, timeArr, distVar };
+}
+
+function fastestComplete(laps) {
+  const complete = laps.filter((l) => l.complete);
+  return complete.length ? complete.reduce((a, b) => (b.timeSec < a.timeSec ? b : a)) : null;
+}
+
+// convert(Buffer, {lap?}) -> single-lap v1 object. Kept for tests / single use.
+export function convert(buf, opts = {}) {
+  const { ibt, laps, meta, timeArr, distVar } = prepare(buf);
+
+  let chosen;
+  if (opts.lap != null) {
+    chosen = laps.find((l) => l.lap === Number(opts.lap));
+    if (!chosen) throw new Error('Lap ' + opts.lap + ' not found in this file.');
+  } else {
+    chosen = fastestComplete(laps) ||
+      laps.reduce((a, b) => ((b.endIdx - b.startIdx) > (a.endIdx - a.startIdx) ? b : a), laps[0]);
+    if (!chosen) throw new Error('No lap data found in file.');
+  }
+
+  const lapObj = buildLap(ibt, chosen, distVar, timeArr);
+  const json = {
+    format: 'primus-telemetry-v1',
+    meta: { car: meta.car, track: meta.track, driver: meta.driver, lap: lapObj.lap, lapTime: lapObj.lapTime, date: new Date().toISOString() },
+    axis: lapObj.axis,
+    channels: lapObj.channels,
+  };
+  const lapsOut = laps.map((l) => ({ lap: l.lap, timeSec: l.timeSec, timeStr: l.complete ? fmtLapMs(l.timeSec * 1000) : null, complete: l.complete }));
   const suggestedName = slug(meta.car) + '-' + slug(meta.track) + '-lap' + chosen.lap + '.json';
   return { json, suggestedName, laps: lapsOut, chosenLap: chosen.lap };
+}
+
+// convertSession(Buffer) -> multi-lap v2 object with EVERY usable lap.
+export function convertSession(buf) {
+  const { ibt, laps, meta, timeArr, distVar } = prepare(buf);
+  const usable = laps.filter((l) => (l.endIdx - l.startIdx + 1) >= MIN_LAP_SAMPLES);
+  if (!usable.length) throw new Error('No laps with enough data in file.');
+
+  const lapObjs = usable.map((seg) => buildLap(ibt, seg, distVar, timeArr));
+  const fastest = fastestComplete(usable);
+  const chosenLap = (fastest || usable[0]).lap;
+
+  const json = {
+    format: 'primus-telemetry-v2',
+    meta: { car: meta.car, track: meta.track, driver: meta.driver, date: new Date().toISOString() },
+    laps: lapObjs,
+  };
+  const lapsOut = lapObjs.map((l) => ({ lap: l.lap, timeStr: l.lapTime, complete: l.complete }));
+  const suggestedName = slug(meta.car) + '-' + slug(meta.track) + '-' + lapObjs.length + 'laps.json';
+  return { json, suggestedName, laps: lapsOut, chosenLap };
 }
