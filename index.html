@@ -9801,23 +9801,24 @@ var TEL_COL={speed:'#A78BFA',thr:'#00cc66',brk:'#ff5566',gear:'#D4BFFF',
 // Each row: {label, fixed:[min,max]|null, series:[{name,color,data,step?}]}
 function telBuildRows(){
   var ch=TEL.data.channels||{}, rows=[];
-  if(Array.isArray(ch.speed)) rows.push({label:'Speed (kph)',fixed:null,series:[{name:'speed',color:TEL_COL.speed,data:ch.speed}]});
-  if(Array.isArray(ch.throttle)||Array.isArray(ch.brake)){
-    var s=[];if(ch.throttle)s.push({name:'throttle',color:TEL_COL.thr,data:ch.throttle});
-    if(ch.brake)s.push({name:'brake',color:TEL_COL.brk,data:ch.brake});
+  if(telHas(ch.speed)) rows.push({label:'Speed (kph)',fixed:null,series:[{name:'speed',color:TEL_COL.speed,data:ch.speed}]});
+  if(telHas(ch.throttle)||telHas(ch.brake)){
+    var s=[];if(telHas(ch.throttle))s.push({name:'throttle',color:TEL_COL.thr,data:ch.throttle});
+    if(telHas(ch.brake))s.push({name:'brake',color:TEL_COL.brk,data:ch.brake});
     rows.push({label:'Throttle / Brake',fixed:[0,1],series:s});
   }
-  if(Array.isArray(ch.gear)) rows.push({label:'Gear',fixed:[0,Math.max.apply(null,ch.gear)+1],series:[{name:'gear',color:TEL_COL.gear,data:ch.gear,step:true}]});
-  if(TEL.toggles.gforce&&(ch.latG||ch.longG)){
-    var g=[];if(ch.latG)g.push({name:'latG',color:TEL_COL.latG,data:ch.latG});
-    if(ch.longG)g.push({name:'longG',color:TEL_COL.longG,data:ch.longG});
+  if(telHas(ch.gear)) rows.push({label:'Gear',fixed:[0,Math.max.apply(null,ch.gear)+1],series:[{name:'gear',color:TEL_COL.gear,data:ch.gear,step:true}]});
+  if(TEL.toggles.gforce&&(telHas(ch.latG)||telHas(ch.longG))){
+    var g=[];if(telHas(ch.latG))g.push({name:'latG',color:TEL_COL.latG,data:ch.latG});
+    if(telHas(ch.longG))g.push({name:'longG',color:TEL_COL.longG,data:ch.longG});
     rows.push({label:'G-Force',fixed:null,sym:true,series:g});
   }
-  if(TEL.toggles.load&&ch.tyreLoad) rows.push({label:'Tyre Load (N)',fixed:null,series:telCorners(ch.tyreLoad)});
-  if(TEL.toggles.temps&&ch.tyreTemp) rows.push({label:'Tyre Temp (°C)',fixed:null,series:telCorners(ch.tyreTemp)});
+  if(TEL.toggles.load&&ch.tyreLoad&&telCorners(ch.tyreLoad).length) rows.push({label:'Tyre Load (N)',fixed:null,series:telCorners(ch.tyreLoad)});
+  if(TEL.toggles.temps&&ch.tyreTemp&&telCorners(ch.tyreTemp).length) rows.push({label:'Tyre Temp (°C)',fixed:null,series:telCorners(ch.tyreTemp)});
   return rows;
 }
-function telCorners(obj){return ['LF','RF','LR','RR'].filter(function(k){return Array.isArray(obj[k]);})
+function telHas(a){return Array.isArray(a)&&a.length>0;}
+function telCorners(obj){return ['LF','RF','LR','RR'].filter(function(k){return telHas(obj[k]);})
   .map(function(k){return {name:k,color:TEL_COL[k],data:obj[k]};});}
 
 function telRange(row){
@@ -9847,7 +9848,7 @@ function renderTelemetry(){
   telDraw();
   var cur=document.getElementById('telCursor');
   cur.addEventListener('mousemove',function(e){var r=cur.getBoundingClientRect();telDrawCursor((e.clientX-r.left)*(TEL._w/r.width));});
-  cur.addEventListener('mouseleave',function(){var c=cur.getContext('2d');c.clearRect(0,0,cur.width,cur.height);});
+  cur.addEventListener('mouseleave',function(){var c=cur.getContext('2d');c.clearRect(0,0,TEL._w,TEL._h);});
 }
 function telReset(){TEL.data=null;renderTelemetryShell();}
 
@@ -9871,11 +9872,12 @@ function telDraw(){
     ctx.fillText(row.label,TEL_PAD+4,y0+10);
     row.series.forEach(function(s){
       ctx.strokeStyle=s.color;ctx.lineWidth=1.5;ctx.beginPath();
-      var prevY=0;
-      for(var i=0;i<n;i++){
+      var prevY=0,started=false,len=Math.min(n,s.data.length);
+      for(var i=0;i<len;i++){
+        var dv=s.data[i];if(dv==null||isNaN(dv))continue;   // skip gaps / misaligned channels
         var x=TEL_PAD+(i/(n-1))*plotW;
-        var yy=y0+rh-((s.data[i]-rng[0])/(rng[1]-rng[0]))*rh;
-        if(i===0)ctx.moveTo(x,yy);
+        var yy=y0+rh-((dv-rng[0])/(rng[1]-rng[0]))*rh;
+        if(!started){ctx.moveTo(x,yy);started=true;}
         else if(s.step){ctx.lineTo(x,prevY);ctx.lineTo(x,yy);}
         else ctx.lineTo(x,yy);
         prevY=yy;
@@ -9926,8 +9928,9 @@ function telDrawCursor(px){
     var y0=ri*TEL_ROWH+TEL_TOP, yy=y0+14;
     ctx.textAlign='right';
     row.series.forEach(function(s){
+      var dv=s.data[i];
       ctx.fillStyle=s.color;
-      ctx.fillText(telFmtVal(s.name,s.data[i]),TEL._w-10,yy);
+      ctx.fillText((dv==null||isNaN(dv))?'–':telFmtVal(s.name,dv),TEL._w-10,yy);
       yy+=13;
     });
   });
