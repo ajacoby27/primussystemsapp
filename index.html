@@ -9878,7 +9878,22 @@ function telDraw(){
   });
 }
 
-function telRenderToggles(){var r=document.getElementById('telTogRow');if(r)r.innerHTML='';}
+function telRenderToggles(){
+  var r=document.getElementById('telTogRow');if(!r)return;
+  var ch=TEL.data.channels||{};
+  var defs=[['gforce','G-Force',(ch.latG||ch.longG)],
+            ['load','Tyre Load',!!ch.tyreLoad],
+            ['temps','Tyre Temps',!!ch.tyreTemp]];
+  r.innerHTML=defs.filter(function(d){return d[2];}).map(function(d){
+    return '<div class="tel-tog'+(TEL.toggles[d[0]]?' on':'')+'" onclick="telToggle(\''+d[0]+'\')">'+d[1]+'</div>';
+  }).join('');
+}
+function telToggle(key){
+  TEL.toggles[key]=!TEL.toggles[key];
+  telRenderToggles();          // refresh chip state
+  telDraw();                   // redraw base with the new row set
+  var cur=document.getElementById('telCursor');if(cur)cur.getContext('2d').clearRect(0,0,TEL._w,TEL._h);
+}
 function telSampleAtX(px){
   var n=TEL.data.axis.dist.length, plotW=TEL._w-TEL_PAD-8;
   var f=Math.max(0,Math.min(1,(px-TEL_PAD)/plotW));
