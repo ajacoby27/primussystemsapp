@@ -54,6 +54,19 @@ export function extractMeta(yaml) {
   return { track, driver, car };
 }
 
+// Sector start fractions (0..1) from the session YAML's SplitTimeInfo.
+export function extractSectors(yaml) {
+  yaml = yaml || '';
+  const idx = yaml.indexOf('SplitTimeInfo:');
+  if (idx < 0) return [];
+  const seg = yaml.slice(idx);
+  const re = /SectorStartPct:\s*([0-9.]+)/g;
+  const out = [];
+  let m;
+  while ((m = re.exec(seg))) out.push(parseFloat(m[1]));
+  return out;
+}
+
 // Group records into laps by the Lap channel. Returns
 // [{lap, startIdx, endIdx, timeSec|null, complete}] in order of appearance.
 function splitLaps(lapArr, timeArr, recordCount) {
@@ -190,7 +203,7 @@ export function convertSession(buf) {
 
   const json = {
     format: 'primus-telemetry-v2',
-    meta: { car: meta.car, track: meta.track, driver: meta.driver, date: new Date().toISOString() },
+    meta: { car: meta.car, track: meta.track, driver: meta.driver, date: new Date().toISOString(), sectorsPct: extractSectors(ibt.sessionYaml) },
     laps: lapObjs,
   };
   const lapsOut = lapObjs.map((l) => ({ lap: l.lap, timeStr: l.lapTime, complete: l.complete }));

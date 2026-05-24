@@ -20,6 +20,13 @@ const SAMPLE_YAML = [
   '    UserName: Alex Jacoby',
   '    CarScreenName: Ferrari 296 GT3',
   'SplitTimeInfo:',
+  ' Sectors:',
+  '  - SectorNum: 0',
+  '    SectorStartPct: 0.000000',
+  '  - SectorNum: 1',
+  '    SectorStartPct: 0.400000',
+  '  - SectorNum: 2',
+  '    SectorStartPct: 0.750000',
   '',
 ].join('\n');
 
@@ -119,4 +126,5 @@ test('convertSession emits a v2 file with every lap', () => {
   assert.deepEqual(json.laps[0].channels.tyreTemp.LF, [80, 82]);
   assert.equal(laps.length, 3);
   assert.equal(suggestedName, 'ferrari-296-gt3-spa-francorchamps-3laps.json');
+  assert.deepEqual(json.meta.sectorsPct, [0, 0.4, 0.75]);   // from SplitTimeInfo
 });
