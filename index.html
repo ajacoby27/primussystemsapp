@@ -472,7 +472,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
   </div>
 </div>
 <div id="reportsView" style="display:none;padding:1.75rem 2rem;max-width:920px;margin:0 auto;"></div>
-<div id="telemetryView" style="display:none;padding:1.75rem 2rem;max-width:1000px;margin:0 auto;"></div>
+<div id="telemetryView" style="display:none;padding:1.75rem 2rem;max-width:1400px;margin:0 auto;"></div>
 <script>
 var issueList=[];
 var issueIdCounter=0;
@@ -9831,7 +9831,7 @@ function telRange(row){
   var pad=(mx-mn)*0.08;return[mn-pad,mx+pad];
 }
 
-var TEL_ROWH=92, TEL_PAD=46, TEL_TOP=8;  // row height, left gutter, top inset
+var TEL_ROWH=130, TEL_PAD=46, TEL_TOP=8;  // row height, left gutter, top inset
 
 function renderTelemetry(){
   var b=document.getElementById('telBody');if(!b)return;
