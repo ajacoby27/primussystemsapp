@@ -63,6 +63,9 @@ body{background-color:#0f0f14;background-image:linear-gradient(45deg,#13131a 25%
 .tel-err{color:#ff7a8a;font-size:0.9rem;padding:0.6rem 0;}
 .tel-clr{display:inline-flex;align-items:center;}
 .tel-clr input[type=color]{width:26px;height:22px;border:1px solid var(--b2);border-radius:4px;background:var(--s2);cursor:pointer;padding:1px;}
+.tel-map-wrap{position:relative;background:var(--s1);border:1px solid var(--b1);border-radius:4px;margin:8px 0;max-width:560px;}
+.tel-map-wrap canvas{display:block;width:100%;}
+.tel-map-wrap .tel-cursor{position:absolute;left:0;top:0;}
 .tel-slider-wrap{margin:7px 0 2px;padding:0 8px 0 46px;}
 .tel-slider-wrap input[type=range]{width:100%;accent-color:var(--acc);height:16px;cursor:pointer;}
 .tel-tyre-h{font-size:0.68rem;color:var(--mut2);text-transform:uppercase;letter-spacing:0.08em;margin:10px 0 4px;}
@@ -9707,7 +9710,7 @@ function generate(){
 }
 
 /* ===== Telemetry viewer ===== */
-var TEL={session:null,lapIdx:0,toggles:{gear:true,steering:true,delta:true,rpm:false,gforce:false,load:false,temps:false,tyreSplit:true},view:null,compare:null,_drag:null,_fastIdx:0,colA:'#A78BFA',colB:'#ffd24a'};
+var TEL={session:null,lapIdx:0,toggles:{gear:true,steering:true,delta:true,map:false,rpm:false,gforce:false,load:false,temps:false,tyreSplit:true},view:null,compare:null,_drag:null,_fastIdx:0,colA:'#A78BFA',colB:'#ffd24a'};
 var TEL_DASH=[[],[5,3],[2,3],[7,2,2,2]];   // per-series dash patterns in compare mode
 window.addEventListener('resize',function(){
   if(TEL.session&&document.getElementById('telemetryView').style.display!=='none'&&document.getElementById('telPlot')){telDraw();}
@@ -9795,8 +9798,9 @@ function loadSampleLap(){telLoad(makeSampleLap());}
 function makeSampleLap(){
   var N=600, lapLen=7004;                                  // ~Spa length, metres
   var corners=[[0.10,95],[0.22,150],[0.34,80],[0.50,120],[0.63,70],[0.76,160],[0.89,100]];
-  var dist=[],time=[],speed=[],gear=[],latG=[],longG=[],throttle=[],brake=[],steer=[],rpm=[];
+  var dist=[],time=[],speed=[],gear=[],latG=[],longG=[],throttle=[],brake=[],steer=[],rpm=[],mlat=[],mlon=[];
   var tt={LF:[],RF:[],LR:[],RR:[]}, tl={LF:[],RF:[],LR:[],RR:[]};
+  var glk=Math.cos(50.44*Math.PI/180);
   var t=0;
   for(var i=0;i<N;i++){
     var f=i/(N-1), v=305, lat=0, dir=1;
@@ -9811,6 +9815,11 @@ function makeSampleLap(){
     latG.push(Math.round(lat*2.3*dir*100)/100);
     steer.push(Math.round(-dir*lat*120));
     var gg=(v<70?2:v<100?3:v<140?4:v<195?5:6);rpm.push(Math.round(Math.min(7800,Math.max(1800,(v/gg)*125))));
+    var ang=f*2*Math.PI;
+    var gX=Math.cos(ang)*(1200+300*Math.sin(3*ang))+200*Math.sin(5*ang);
+    var gY=Math.sin(ang)*(900+250*Math.cos(2*ang))+150*Math.cos(4*ang);
+    mlat.push(Math.round((50.44+gY/110540)*1e6)/1e6);
+    mlon.push(Math.round((5.97+gX/(111320*glk))*1e6)/1e6);
     tt.LF.push(Math.round(80+lat*22+(dir<0?6:0)));tt.RF.push(Math.round(80+lat*22+(dir>0?6:0)));
     tt.LR.push(Math.round(78+lat*15));tt.RR.push(Math.round(78+lat*15));
     tl.LF.push(Math.round(3500+lat*1900));tl.RF.push(Math.round(3500+lat*1900));
@@ -9826,7 +9835,7 @@ function makeSampleLap(){
   return {format:'primus-telemetry-v1',
     meta:{car:'Ferrari 296 GT3',track:'Spa-Francorchamps',driver:'A. Jacoby (sample)',lap:7,lapTime:fmtLapMs(Math.round(t*1000)),date:new Date().toISOString()},
     axis:{dist:dist,time:time},
-    channels:{throttle:throttle,brake:brake,speed:speed,gear:gear,rpm:rpm,steering:steer,latG:latG,longG:longG,tyreTemp:tt,tyreLoad:tl}};
+    channels:{throttle:throttle,brake:brake,speed:speed,gear:gear,rpm:rpm,steering:steer,latG:latG,longG:longG,lat:mlat,lon:mlon,tyreTemp:tt,tyreLoad:tl}};
 }
 
 var TEL_COL={speed:'#A78BFA',thr:'#00cc66',brk:'#ff5566',gear:'#D4BFFF',steer:'#5fd0c8',rpm:'#ff8fb0',
@@ -9973,12 +9982,14 @@ function renderTelemetry(){
     +'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'+ctrls+'</div></div>'
     +'<div class="tel-banner">'+banner+'</div>'
     +'<div id="telTogRow" class="tel-toggles"></div>'
+    +'<div id="telMapWrap" class="tel-map-wrap" style="display:none;"></div>'
     +'<div id="telSliderWrap" class="tel-slider-wrap" style="display:none;"><input type="range" id="telSlider" oninput="telSlide(this.value)"></div>'
     +'<div class="tel-plot" id="telPlot"><canvas id="telBase"></canvas><canvas id="telCursor" class="tel-cursor"></canvas></div>'
     +'<div id="telTyreBox"></div>'
     +'<input type="file" id="telCmpFile" accept=".json" style="display:none" onchange="telCmpFileChosen(this.files[0])">';
   telRenderToggles();
   telDraw();
+  telDrawMap();
   var cur=document.getElementById('telCursor');
   cur.addEventListener('mousedown',function(e){var r=cur.getBoundingClientRect();var px=(e.clientX-r.left)*(TEL._w/r.width);TEL._drag={x0:px,x1:px};});
   cur.addEventListener('mousemove',function(e){var r=cur.getBoundingClientRect();var px=(e.clientX-r.left)*(TEL._w/r.width);if(TEL._drag){TEL._drag.x1=px;telDrawSelection();}else{telDrawCursor(px);}});
@@ -10098,6 +10109,65 @@ function telRenderTyreBox(ip){
     return '<div class="tb" style="background:'+(v==null?'#2a2a35':telTempColor(v))+'"><small>'+c+'</small><b>'+(v==null?'–':v+'°')+'</b></div>';}
   host.innerHTML='<div class="tel-tyre-h">Tyre temps at cursor (°C)</div><div class="tel-tyre">'+box('LF')+box('RF')+box('LR')+box('RR')+'</div>';
 }
+// Project a lap's lat/lon to local metres (cached on the lap as __xy).
+function telProject(lap){
+  if(lap.__xy)return lap.__xy;
+  var la=lap.channels.lat,lo=lap.channels.lon;
+  if(!telHas(la)||!telHas(lo))return null;
+  var lat0=la[0],k=Math.cos(lat0*Math.PI/180);
+  var x=[],y=[],minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+  for(var i=0;i<la.length;i++){
+    var xx=(lo[i]-lo[0])*111320*k, yy=(la[i]-lat0)*110540;
+    x.push(xx);y.push(yy);
+    if(xx<minX)minX=xx;if(xx>maxX)maxX=xx;if(yy<minY)minY=yy;if(yy>maxY)maxY=yy;
+  }
+  // guard against degenerate (no movement) GPS
+  if((maxX-minX)<5&&(maxY-minY)<5)return null;
+  lap.__xy={x:x,y:y,minX:minX,maxX:maxX,minY:minY,maxY:maxY};
+  return lap.__xy;
+}
+function telSpeedColor(v,vmin,vmax){var t=(vmax>vmin)?(v-vmin)/(vmax-vmin):0.5;if(t<0)t=0;if(t>1)t=1;return 'hsl('+Math.round(120*t)+',72%,48%)';}
+function telDrawMap(){
+  var wrap=document.getElementById('telMapWrap');if(!wrap)return;
+  if(!TEL.toggles.map){wrap.style.display='none';return;}
+  wrap.style.display='';
+  var P=telProject(curLap());
+  if(!P){wrap.innerHTML='<div class="tel-tyre-h" style="padding:10px;">No GPS data in this lap.</div>';return;}
+  if(!document.getElementById('telMapBase'))wrap.innerHTML='<canvas id="telMapBase"></canvas><canvas id="telMapCursor" class="tel-cursor"></canvas>';
+  var C=TEL.compare?telProject(TEL.compare.lap):null;
+  var W=wrap.clientWidth||560,H=300,dpr=window.devicePixelRatio||1;
+  ['telMapBase','telMapCursor'].forEach(function(id){var cv=document.getElementById(id);cv.width=W*dpr;cv.height=H*dpr;cv.style.height=H+'px';cv.getContext('2d').setTransform(dpr,0,0,dpr,0,0);});
+  var minX=P.minX,maxX=P.maxX,minY=P.minY,maxY=P.maxY;
+  if(C){minX=Math.min(minX,C.minX);maxX=Math.max(maxX,C.maxX);minY=Math.min(minY,C.minY);maxY=Math.max(maxY,C.maxY);}
+  var pad=16,availW=W-2*pad,availH=H-2*pad,spanX=(maxX-minX)||1,spanY=(maxY-minY)||1;
+  var scale=Math.min(availW/spanX,availH/spanY);
+  var offX=pad+(availW-spanX*scale)/2-minX*scale,offY=pad+(availH-spanY*scale)/2-minY*scale;
+  TEL._map={scale:scale,offX:offX,offY:offY,H:H,W:W};
+  var ctx=document.getElementById('telMapBase').getContext('2d');
+  ctx.clearRect(0,0,W,H);
+  function sx(x){return x*scale+offX;}function sy(y){return H-(y*scale+offY);}
+  if(C){
+    telMapLine(ctx,C,function(){return TEL.colB;},sx,sy,2);
+    telMapLine(ctx,P,function(){return TEL.colA;},sx,sy,2.5);
+  }else{
+    var sp=curLap().channels.speed,vmin=Infinity,vmax=-Infinity;
+    if(telHas(sp)){for(var i=0;i<sp.length;i++){if(sp[i]<vmin)vmin=sp[i];if(sp[i]>vmax)vmax=sp[i];}}
+    telMapLine(ctx,P,function(i){return telHas(sp)?telSpeedColor(sp[i],vmin,vmax):'#A78BFA';},sx,sy,2.5);
+  }
+}
+function telMapLine(ctx,XY,colFn,sx,sy,width){
+  ctx.lineWidth=width;ctx.lineJoin='round';ctx.lineCap='round';
+  for(var i=1;i<XY.x.length;i++){
+    ctx.strokeStyle=colFn(i);ctx.beginPath();ctx.moveTo(sx(XY.x[i-1]),sy(XY.y[i-1]));ctx.lineTo(sx(XY.x[i]),sy(XY.y[i]));ctx.stroke();
+  }
+}
+function telMapDot(ip,ic){
+  var cv=document.getElementById('telMapCursor');if(!cv||!TEL._map)return;
+  var ctx=cv.getContext('2d');ctx.clearRect(0,0,TEL._map.W,TEL._map.H);
+  function dot(XY,i,col){if(!XY||i==null||i<0||i>=XY.x.length)return;var x=XY.x[i]*TEL._map.scale+TEL._map.offX,y=TEL._map.H-(XY.y[i]*TEL._map.scale+TEL._map.offY);ctx.beginPath();ctx.arc(x,y,5,0,6.283);ctx.fillStyle=col;ctx.fill();ctx.strokeStyle='#0b0e16';ctx.lineWidth=1.5;ctx.stroke();}
+  if(TEL.compare){dot(TEL.compare.lap.__xy,ic,TEL.colB);dot(curLap().__xy,ip,TEL.colA);}
+  else dot(curLap().__xy,ip,'#ffffff');
+}
 function telTrace(ctx,distArr,dataArr,d0,d1,plotW,y0,rh,rng,color,step,alpha,dash){
   if(!distArr||!dataArr)return;
   var span=(d1-d0)||1, vspan=(rng[1]-rng[0])||1;
@@ -10124,7 +10194,8 @@ function telRenderToggles(){
             ['rpm','RPM',telHas(ch.rpm)],
             ['gforce','G-Force',(telHas(ch.latG)||telHas(ch.longG))],
             ['load','Tyre Load',!!ch.tyreLoad],
-            ['temps','Tyre Temps',!!ch.tyreTemp]];
+            ['temps','Tyre Temps',!!ch.tyreTemp],
+            ['map','Track map',(telHas(ch.lat)&&telHas(ch.lon))]];
   if(TEL.compare)defs.unshift(['delta','Delta',true]);
   var tyreActive=(TEL.toggles.temps&&ch.tyreTemp)||(TEL.toggles.load&&ch.tyreLoad);
   if(tyreActive)defs.push(['tyreSplit',(TEL.toggles.tyreSplit?'Tyres: 4 graphs':'Tyres: 1 graph'),true]);
@@ -10136,6 +10207,7 @@ function telToggle(key){
   TEL.toggles[key]=!TEL.toggles[key];
   telRenderToggles();          // refresh chip state
   telDraw();                   // redraw base with the new row set
+  telDrawMap();                // map appears/updates with its toggle
   var cur=document.getElementById('telCursor');if(cur)cur.getContext('2d').clearRect(0,0,TEL._w,TEL._h);
 }
 function telFmtVal(name,v){
@@ -10182,6 +10254,7 @@ function telDrawCursor(px){
     });
   });
   telRenderTyreBox(ip);
+  telMapDot(ip,ic);
 }
 
 // Show the welcome landing page on first load.
