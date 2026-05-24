@@ -6,6 +6,7 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "test": "node --test \"scripts/**/*.test.js\"",
-    "build": "node scripts/reports/build-reports.js"
+    "build": "node scripts/reports/build-reports.js",
+    "watch": "node scripts/telemetry/watch.js"
   }
 }
