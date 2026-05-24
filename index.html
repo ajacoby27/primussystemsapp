@@ -9698,12 +9698,107 @@ function generate(){
 }
 
 /* ===== Telemetry viewer ===== */
+var TEL={data:null,toggles:{gforce:false,load:false,temps:false}};
+
+function fmtLapMs(ms){var m=Math.floor(ms/60000),s=((ms%60000)/1000);return m+':'+(s<10?'0':'')+s.toFixed(3);}
+
+function validateTelemetry(o){
+  if(!o||typeof o!=='object')return{ok:false,reason:'Not a telemetry file.'};
+  if(o.format!=='primus-telemetry-v1')return{ok:false,reason:'Not a Primus telemetry file.'};
+  if(!o.axis||!Array.isArray(o.axis.dist)||o.axis.dist.length<2)return{ok:false,reason:'File has no distance axis.'};
+  var ch=o.channels||{};
+  var has=['speed','throttle','brake','gear','latG','longG'].some(function(k){return Array.isArray(ch[k]);})
+    || (ch.tyreTemp&&ch.tyreTemp.LF)||(ch.tyreLoad&&ch.tyreLoad.LF);
+  if(!has)return{ok:false,reason:'File has no usable channels.'};
+  return{ok:true};
+}
+
 function initTelemetry(){
   var host=document.getElementById('telemetryView');
-  if(host.dataset.init)return;            // build the shell once
+  if(host.dataset.init){return;}
   host.dataset.init='1';
-  host.innerHTML='<div class="ptitle">Telemetry</div>'
-    +'<div class="psub">Drop a lap telemetry file to see its traces.</div>';
+  renderTelemetryShell();
+}
+
+function renderTelemetryShell(){
+  var host=document.getElementById('telemetryView');
+  host.innerHTML=''
+    +'<div class="ptitle">Telemetry</div>'
+    +'<div class="psub">Drop a lap telemetry file to see its traces. <span class="tel-reload" onclick="loadSampleLap()">Load a sample lap</span></div>'
+    +'<div class="tel-drop"><div class="dropzone" id="telDrop" onclick="document.getElementById(\'telFile\').click()" ondragover="telOver(event)" ondragleave="telLeave()" ondrop="telDrop(event)">'
+      +'<input type="file" id="telFile" accept=".json,.ptlm" onchange="telPick(this.files[0])">'
+      +'<div class="dz-icon">[ ~ ]</div>'
+      +'<div class="dz-title">Drop a telemetry file here</div>'
+      +'<div class="dz-sub">A Primus telemetry file (.json), or click to browse</div>'
+    +'</div></div>'
+    +'<div id="telBody"></div>';
+  if(TEL.data)renderTelemetry();
+}
+
+function telOver(e){e.preventDefault();document.getElementById('telDrop').classList.add('over');}
+function telLeave(){document.getElementById('telDrop').classList.remove('over');}
+function telDrop(e){e.preventDefault();var d=document.getElementById('telDrop');if(d)d.classList.remove('over');var f=e.dataTransfer.files[0];if(f)telPick(f);}
+function telPick(file){
+  if(!file)return;
+  var r=new FileReader();
+  r.onload=function(ev){
+    var o;try{o=JSON.parse(ev.target.result);}catch(_){return telError('Couldn’t read this file (not valid JSON).');}
+    var v=validateTelemetry(o);
+    if(!v.ok)return telError(v.reason);
+    TEL.data=o;renderTelemetry();
+  };
+  r.readAsText(file);
+}
+
+function telError(msg){
+  var b=document.getElementById('telBody');
+  if(b)b.innerHTML='<div class="tel-err">'+repEsc(msg)+'</div>';
+}
+
+function loadSampleLap(){TEL.data=makeSampleLap();renderTelemetry();}
+
+function makeSampleLap(){
+  var N=600, lapLen=7004;                                  // ~Spa length, metres
+  var corners=[[0.10,95],[0.22,150],[0.34,80],[0.50,120],[0.63,70],[0.76,160],[0.89,100]];
+  var dist=[],time=[],speed=[],gear=[],latG=[],longG=[],throttle=[],brake=[];
+  var tt={LF:[],RF:[],LR:[],RR:[]}, tl={LF:[],RF:[],LR:[],RR:[]};
+  var t=0;
+  for(var i=0;i<N;i++){
+    var f=i/(N-1), v=305, lat=0, dir=1;
+    for(var c=0;c<corners.length;c++){
+      var infl=Math.max(0,1-Math.abs(f-corners[c][0])/0.06);
+      if(infl>0){v=Math.min(v,corners[c][1]+(305-corners[c][1])*(1-infl));lat=Math.max(lat,infl);dir=(c%2)?1:-1;}
+    }
+    speed.push(Math.round(v));
+    gear.push(v<70?2:v<100?3:v<140?4:v<195?5:6);
+    dist.push(Math.round(f*lapLen*10)/10);
+    time.push(Math.round(t*1000)/1000);
+    latG.push(Math.round(lat*2.3*dir*100)/100);
+    tt.LF.push(Math.round(80+lat*22+(dir<0?6:0)));tt.RF.push(Math.round(80+lat*22+(dir>0?6:0)));
+    tt.LR.push(Math.round(78+lat*15));tt.RR.push(Math.round(78+lat*15));
+    tl.LF.push(Math.round(3500+lat*1900));tl.RF.push(Math.round(3500+lat*1900));
+    tl.LR.push(Math.round(3300+lat*1000));tl.RR.push(Math.round(3300+lat*1000));
+    t+=0.02;                                               // 50 Hz
+  }
+  for(var j=0;j<N;j++){
+    var dv=speed[Math.min(N-1,j+1)]-speed[Math.max(0,j-1)];
+    longG.push(Math.round(dv*0.06*100)/100);
+    if(dv<-1){brake.push(Math.min(1,Math.round(-dv/16*100)/100));throttle.push(0);}
+    else{brake.push(0);throttle.push(Math.min(1,Math.round((0.45+speed[j]/305*0.55)*100)/100));}
+  }
+  return {format:'primus-telemetry-v1',
+    meta:{car:'Ferrari 296 GT3',track:'Spa-Francorchamps',driver:'A. Jacoby (sample)',lap:7,lapTime:fmtLapMs(Math.round(t*1000)),date:new Date().toISOString()},
+    axis:{dist:dist,time:time},
+    channels:{throttle:throttle,brake:brake,speed:speed,gear:gear,latG:latG,longG:longG,tyreTemp:tt,tyreLoad:tl}};
+}
+
+function renderTelemetry(){
+  var b=document.getElementById('telBody');if(!b)return;
+  var m=TEL.data.meta||{};
+  b.innerHTML='<div class="tel-head"><div class="tel-meta">'
+    +'<b>'+repEsc(m.car||'?')+'</b> · '+repEsc(m.track||'?')+' · '+repEsc(m.driver||'?')
+    +' · Lap '+repEsc(String(m.lap||'?'))+' · '+repEsc(m.lapTime||'?')+'</div></div>'
+    +'<div class="tel-banner">Loaded '+TEL.data.axis.dist.length+' samples. (Traces render in the next step.)</div>';
 }
 
 // Show the welcome landing page on first load.
