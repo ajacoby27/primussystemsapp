@@ -9707,7 +9707,7 @@ function generate(){
 }
 
 /* ===== Telemetry viewer ===== */
-var TEL={session:null,lapIdx:0,toggles:{gear:true,steering:true,delta:true,rpm:false,gforce:false,load:false,temps:false},view:null,compare:null,_drag:null,_fastIdx:0,colA:'#A78BFA',colB:'#ffd24a'};
+var TEL={session:null,lapIdx:0,toggles:{gear:true,steering:true,delta:true,rpm:false,gforce:false,load:false,temps:false,tyreSplit:true},view:null,compare:null,_drag:null,_fastIdx:0,colA:'#A78BFA',colB:'#ffd24a'};
 var TEL_DASH=[[],[5,3],[2,3],[7,2,2,2]];   // per-series dash patterns in compare mode
 window.addEventListener('resize',function(){
   if(TEL.session&&document.getElementById('telemetryView').style.display!=='none'&&document.getElementById('telPlot')){telDraw();}
@@ -9851,8 +9851,8 @@ function telBuildRows(){
     if(telHas(ch.longG))g.push(mkS('longG',TEL_COL.longG,ch.longG));
     rows.push({label:'G-Force',fixed:null,sym:true,series:g});
   }
-  if(TEL.toggles.load&&ch.tyreLoad) telTyreRows(rows,'tyreLoad',ch.tyreLoad,'Tyre Load','(N)');
-  if(TEL.toggles.temps&&ch.tyreTemp) telTyreRows(rows,'tyreTemp',ch.tyreTemp,'Tyre Temp','(°C)');
+  if(TEL.toggles.load&&ch.tyreLoad){if(TEL.toggles.tyreSplit)telTyreRows(rows,'tyreLoad',ch.tyreLoad,'Tyre Load','(N)');else if(telCorners(ch.tyreLoad,'tyreLoad').length)rows.push({label:'Tyre Load (N)',fixed:null,series:telCorners(ch.tyreLoad,'tyreLoad')});}
+  if(TEL.toggles.temps&&ch.tyreTemp){if(TEL.toggles.tyreSplit)telTyreRows(rows,'tyreTemp',ch.tyreTemp,'Tyre Temp','(°C)');else if(telCorners(ch.tyreTemp,'tyreTemp').length)rows.push({label:'Tyre Temp (°C)',fixed:null,series:telCorners(ch.tyreTemp,'tyreTemp')});}
   if(TEL.compare&&TEL.toggles.delta){var dl=telDeltaSeries();if(dl)rows.unshift({label:'Δt vs '+TEL.compare.label+' (s, +=slower)',fixed:null,zero:true,solo:true,series:[{name:'delta',color:'#e8e8ee',data:dl,step:false,cmp:function(){return null;}}]});}
   return rows;
 }
@@ -9973,8 +9973,8 @@ function renderTelemetry(){
     +'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'+ctrls+'</div></div>'
     +'<div class="tel-banner">'+banner+'</div>'
     +'<div id="telTogRow" class="tel-toggles"></div>'
-    +'<div class="tel-plot" id="telPlot"><canvas id="telBase"></canvas><canvas id="telCursor" class="tel-cursor"></canvas></div>'
     +'<div id="telSliderWrap" class="tel-slider-wrap" style="display:none;"><input type="range" id="telSlider" oninput="telSlide(this.value)"></div>'
+    +'<div class="tel-plot" id="telPlot"><canvas id="telBase"></canvas><canvas id="telCursor" class="tel-cursor"></canvas></div>'
     +'<div id="telTyreBox"></div>'
     +'<input type="file" id="telCmpFile" accept=".json" style="display:none" onchange="telCmpFileChosen(this.files[0])">';
   telRenderToggles();
@@ -10126,6 +10126,8 @@ function telRenderToggles(){
             ['load','Tyre Load',!!ch.tyreLoad],
             ['temps','Tyre Temps',!!ch.tyreTemp]];
   if(TEL.compare)defs.unshift(['delta','Delta',true]);
+  var tyreActive=(TEL.toggles.temps&&ch.tyreTemp)||(TEL.toggles.load&&ch.tyreLoad);
+  if(tyreActive)defs.push(['tyreSplit',(TEL.toggles.tyreSplit?'Tyres: 4 graphs':'Tyres: 1 graph'),true]);
   r.innerHTML=defs.filter(function(d){return d[2];}).map(function(d){
     return '<div class="tel-tog'+(TEL.toggles[d[0]]?' on':'')+'" onclick="telToggle(\''+d[0]+'\')">'+d[1]+'</div>';
   }).join('');
