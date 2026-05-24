@@ -63,6 +63,11 @@ body{background-color:#0f0f14;background-image:linear-gradient(45deg,#13131a 25%
 .tel-err{color:#ff7a8a;font-size:0.9rem;padding:0.6rem 0;}
 .tel-clr{display:inline-flex;align-items:center;}
 .tel-clr input[type=color]{width:26px;height:22px;border:1px solid var(--b2);border-radius:4px;background:var(--s2);cursor:pointer;padding:1px;}
+.tel-tyre-h{font-size:0.68rem;color:var(--mut2);text-transform:uppercase;letter-spacing:0.08em;margin:10px 0 4px;}
+.tel-tyre{display:inline-grid;grid-template-columns:repeat(2,64px);gap:6px;}
+.tel-tyre .tb{border-radius:5px;padding:7px 6px;text-align:center;color:#0b0e16;}
+.tel-tyre .tb small{display:block;font-size:0.6rem;letter-spacing:0.06em;font-weight:700;opacity:0.85;}
+.tel-tyre .tb b{font-size:1.05rem;font-family:'Barlow Condensed',sans-serif;font-weight:700;}
 .menu-btn{display:flex;flex-direction:column;justify-content:center;gap:4px;width:34px;height:34px;background:var(--s1);border:1px solid var(--b1);border-radius:3px;cursor:pointer;padding:0 7px;}
 .menu-btn span{display:block;height:2px;background:var(--txt);border-radius:2px;transition:0.2s;}
 .menu-btn:hover{border-color:var(--acc);}
@@ -9955,6 +9960,7 @@ function renderTelemetry(){
     +'<div class="tel-banner">'+banner+'</div>'
     +'<div id="telTogRow" class="tel-toggles"></div>'
     +'<div class="tel-plot" id="telPlot"><canvas id="telBase"></canvas><canvas id="telCursor" class="tel-cursor"></canvas></div>'
+    +'<div id="telTyreBox"></div>'
     +'<input type="file" id="telCmpFile" accept=".json" style="display:none" onchange="telCmpFileChosen(this.files[0])">';
   telRenderToggles();
   telDraw();
@@ -10050,6 +10056,18 @@ function telDraw(){
     }
   });
   if(TEL.view){var zs=Math.round(TEL._d1-TEL._d0);ctx.fillStyle='#D4BFFF';ctx.font='11px Barlow';ctx.textAlign='right';ctx.fillText(Math.round(TEL._d0)+'–'+Math.round(TEL._d1)+' m  ('+zs+' m shown)',w-8,12);}
+  telRenderTyreBox(null);
+}
+function telTempColor(t){var f=Math.max(0,Math.min(1,(t-60)/50));return 'hsl('+Math.round(220*(1-f))+',68%,48%)';}
+function telRenderTyreBox(ip){
+  var host=document.getElementById('telTyreBox');if(!host)return;
+  var ch=curLap().channels||{};
+  if(!TEL.toggles.temps||!ch.tyreTemp){host.innerHTML='';return;}
+  var tt=ch.tyreTemp,d=curLap().axis.dist;
+  if(ip==null)ip=telNearest(d,(TEL._d0!=null)?(TEL._d0+TEL._d1)/2:d[Math.floor(d.length/2)]);
+  function box(c){var arr=tt[c],v=(arr&&arr[ip]!=null&&!isNaN(arr[ip]))?Math.round(arr[ip]):null;
+    return '<div class="tb" style="background:'+(v==null?'#2a2a35':telTempColor(v))+'"><small>'+c+'</small><b>'+(v==null?'–':v+'°')+'</b></div>';}
+  host.innerHTML='<div class="tel-tyre-h">Tyre temps at cursor (°C)</div><div class="tel-tyre">'+box('LF')+box('RF')+box('LR')+box('RR')+'</div>';
 }
 function telTrace(ctx,distArr,dataArr,d0,d1,plotW,y0,rh,rng,color,step,alpha,dash){
   if(!distArr||!dataArr)return;
@@ -10132,6 +10150,7 @@ function telDrawCursor(px){
       }
     });
   });
+  telRenderTyreBox(ip);
 }
 
 // Show the welcome landing page on first load.
