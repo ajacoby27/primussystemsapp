@@ -63,6 +63,8 @@ body{background-color:#0f0f14;background-image:linear-gradient(45deg,#13131a 25%
 .tel-err{color:#ff7a8a;font-size:0.9rem;padding:0.6rem 0;}
 .tel-clr{display:inline-flex;align-items:center;}
 .tel-clr input[type=color]{width:26px;height:22px;border:1px solid var(--b2);border-radius:4px;background:var(--s2);cursor:pointer;padding:1px;}
+.tel-slider-wrap{margin:7px 0 2px;padding:0 8px 0 46px;}
+.tel-slider-wrap input[type=range]{width:100%;accent-color:var(--acc);height:16px;cursor:pointer;}
 .tel-tyre-h{font-size:0.68rem;color:var(--mut2);text-transform:uppercase;letter-spacing:0.08em;margin:10px 0 4px;}
 .tel-tyre{display:inline-grid;grid-template-columns:repeat(2,64px);gap:6px;}
 .tel-tyre .tb{border-radius:5px;padding:7px 6px;text-align:center;color:#0b0e16;}
@@ -9972,6 +9974,7 @@ function renderTelemetry(){
     +'<div class="tel-banner">'+banner+'</div>'
     +'<div id="telTogRow" class="tel-toggles"></div>'
     +'<div class="tel-plot" id="telPlot"><canvas id="telBase"></canvas><canvas id="telCursor" class="tel-cursor"></canvas></div>'
+    +'<div id="telSliderWrap" class="tel-slider-wrap" style="display:none;"><input type="range" id="telSlider" oninput="telSlide(this.value)"></div>'
     +'<div id="telTyreBox"></div>'
     +'<input type="file" id="telCmpFile" accept=".json" style="display:none" onchange="telCmpFileChosen(this.files[0])">';
   telRenderToggles();
@@ -10069,6 +10072,20 @@ function telDraw(){
   });
   if(TEL.view){var zs=Math.round(TEL._d1-TEL._d0);ctx.fillStyle='#D4BFFF';ctx.font='11px Barlow';ctx.textAlign='right';ctx.fillText(Math.round(TEL._d0)+'–'+Math.round(TEL._d1)+' m  ('+zs+' m shown)',w-8,12);}
   telRenderTyreBox(null);
+  telUpdateSlider();
+}
+function telUpdateSlider(){
+  var sl=document.getElementById('telSlider'),wrap=document.getElementById('telSliderWrap');if(!sl)return;
+  if(!TEL.view){if(wrap)wrap.style.display='none';return;}
+  if(wrap)wrap.style.display='';
+  var fr=telFullRange(),w=TEL.view.d1-TEL.view.d0,max=Math.max(fr[0],fr[1]-w);
+  sl.min=fr[0];sl.max=max;sl.step=Math.max(1,(fr[1]-fr[0])/1000);
+  sl.value=Math.min(max,Math.max(fr[0],TEL.view.d0));
+}
+function telSlide(v){
+  if(!TEL.view)return;
+  var w=TEL.view.d1-TEL.view.d0,fr=telFullRange(),d0=Math.max(fr[0],Math.min(fr[1]-w,+v));
+  TEL.view={d0:d0,d1:d0+w};telDraw();
 }
 function telTempColor(t){var f=Math.max(0,Math.min(1,(t-60)/50));return 'hsl('+Math.round(220*(1-f))+',68%,48%)';}
 function telRenderTyreBox(ip){
