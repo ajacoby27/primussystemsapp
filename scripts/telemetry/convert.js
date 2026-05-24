@@ -1,0 +1,175 @@
+// scripts/telemetry/convert.js
+// Maps a parsed .ibt into a primus-telemetry-v1 lap object. Depends on ibt.js;
+// knows the Primus contract + channel mapping, nothing about the binary format.
+import { parseIbt } from './ibt.js';
+
+const G = 9.81;
+
+function round(v, dp) {
+  if (v == null || Number.isNaN(v)) return v;
+  const m = Math.pow(10, dp);
+  return Math.round(v * m) / m;
+}
+
+export function fmtLapMs(ms) {
+  const m = Math.floor(ms / 60000);
+  const s = (ms % 60000) / 1000;
+  return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3);
+}
+
+function slug(s) {
+  return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+// Pull a `key: value` (to end of line) from a YAML blob.
+function field(yaml, key) {
+  const m = yaml.match(new RegExp('(?:^|\\n)\\s*' + key + ':\\s*(.*)'));
+  return m ? m[1].trim() : null;
+}
+
+export function extractMeta(yaml) {
+  yaml = yaml || '';
+  const track = field(yaml, 'TrackDisplayName') || field(yaml, 'TrackName') || 'Unknown track';
+  const driverIdx = parseInt(field(yaml, 'DriverCarIdx') || '0', 10);
+
+  // Each driver entry begins with a "- CarIdx: N" list item; split on that.
+  let driver = 'Unknown', car = 'Unknown car';
+  const blocks = yaml.split(/\n\s*-\s*CarIdx:\s*/).slice(1);
+  let chosen = null, first = null;
+  for (const b of blocks) {
+    const idx = parseInt(b, 10);
+    const entry = {
+      idx,
+      user: (b.match(/UserName:\s*(.*)/) || [])[1],
+      car: (b.match(/CarScreenName:\s*(.*)/) || [])[1],
+    };
+    if (first === null) first = entry;
+    if (idx === driverIdx) { chosen = entry; break; }
+  }
+  const pick = chosen || first;
+  if (pick) {
+    if (pick.user) driver = pick.user.trim();
+    if (pick.car) car = pick.car.trim();
+  }
+  return { track, driver, car };
+}
+
+// Group records into laps by the Lap channel. Returns
+// [{lap, startIdx, endIdx, timeSec|null, complete}] in order of appearance.
+function splitLaps(lapArr, timeArr, recordCount) {
+  const segs = [];
+  let curLap = lapArr ? lapArr[0] : 1;
+  let start = 0;
+  for (let i = 1; i < recordCount; i++) {
+    if (lapArr && lapArr[i] !== curLap) {
+      segs.push({ lap: curLap, startIdx: start, endIdx: i - 1 });
+      curLap = lapArr[i];
+      start = i;
+    }
+  }
+  segs.push({ lap: curLap, startIdx: start, endIdx: recordCount - 1 });
+
+  return segs.map((s, k) => {
+    const next = segs[k + 1];
+    let timeSec = null, complete = false;
+    if (next && timeArr) {
+      timeSec = timeArr[next.startIdx] - timeArr[s.startIdx];
+      complete = timeSec > 0;
+    }
+    return { ...s, timeSec, complete };
+  });
+}
+
+// channel name -> { var, fn } ; fn maps a raw value to the stored value.
+const SCALAR = {
+  speed:    { v: 'Speed',     fn: (x) => round(x * 3.6, 0) },
+  throttle: { v: 'Throttle',  fn: (x) => round(x, 3) },
+  brake:    { v: 'Brake',     fn: (x) => round(x, 3) },
+  gear:     { v: 'Gear',      fn: (x) => Math.round(x) },
+  latG:     { v: 'LatAccel',  fn: (x) => round(x / G, 2) },
+  longG:    { v: 'LongAccel', fn: (x) => round(x / G, 2) },
+  lat:      { v: 'Lat',       fn: (x) => round(x, 6) },
+  lon:      { v: 'Lon',       fn: (x) => round(x, 6) },
+};
+const TYRE = { LF: 'LFtempCM', RF: 'RFtempCM', LR: 'LRtempCM', RR: 'RRtempCM' };
+
+function sliceMap(arr, a, b, fn) {
+  const out = [];
+  for (let i = a; i <= b; i++) out.push(fn(arr[i]));
+  return out;
+}
+
+// convert(Buffer, {lap?}) -> { json, suggestedName, laps, chosenLap }
+export function convert(buf, opts = {}) {
+  const ibt = parseIbt(buf);
+  const n = ibt.recordCount;
+  if (!n) throw new Error('No telemetry records in file.');
+
+  const lapArr = ibt.getVar('Lap');
+  const timeArr = ibt.getVar('SessionTime');
+  if (!lapArr) throw new Error('No lap data found in file (missing Lap channel).');
+  const laps = splitLaps(lapArr, timeArr, n);
+
+  const lapsOut = laps.map((l) => ({
+    lap: l.lap,
+    timeSec: l.timeSec,
+    timeStr: l.complete ? fmtLapMs(l.timeSec * 1000) : null,
+    complete: l.complete,
+  }));
+
+  // Choose the lap: explicit arg, else fastest complete, else longest segment.
+  let chosen;
+  if (opts.lap != null) {
+    chosen = laps.find((l) => l.lap === Number(opts.lap));
+    if (!chosen) throw new Error('Lap ' + opts.lap + ' not found in this file.');
+  } else {
+    const complete = laps.filter((l) => l.complete);
+    if (complete.length) {
+      chosen = complete.reduce((a, b) => (b.timeSec < a.timeSec ? b : a));
+    } else {
+      // fall back to the segment with the most samples
+      chosen = laps.reduce((a, b) =>
+        (b.endIdx - b.startIdx) > (a.endIdx - a.startIdx) ? b : a, laps[0]);
+      if (!chosen) throw new Error('No lap data found in file.');
+    }
+  }
+
+  const a = chosen.startIdx, b = chosen.endIdx;
+  const meta = extractMeta(ibt.sessionYaml);
+
+  // axis
+  const distVar = ibt.getVar('LapDist');
+  const dist = distVar ? sliceMap(distVar, a, b, (x) => round(x, 1))
+                       : Array.from({ length: b - a + 1 }, (_, i) => i);
+  const time = timeArr ? sliceMap(timeArr, a, b, (x) => round(x - timeArr[a], 3))
+                       : Array.from({ length: b - a + 1 }, (_, i) => i);
+
+  // channels (only those whose source var exists)
+  const channels = {};
+  for (const [name, def] of Object.entries(SCALAR)) {
+    const v = ibt.getVar(def.v);
+    if (v) channels[name] = sliceMap(v, a, b, def.fn);
+  }
+  const tyreTemp = {};
+  for (const [corner, varName] of Object.entries(TYRE)) {
+    const v = ibt.getVar(varName);
+    if (v) tyreTemp[corner] = sliceMap(v, a, b, (x) => round(x, 0));
+  }
+  if (Object.keys(tyreTemp).length) channels.tyreTemp = tyreTemp;
+  // tyreLoad is intentionally not produced (not in standard .ibt).
+
+  const lapTime = chosen.complete ? fmtLapMs(chosen.timeSec * 1000) : null;
+  const json = {
+    format: 'primus-telemetry-v1',
+    meta: {
+      car: meta.car, track: meta.track, driver: meta.driver,
+      lap: chosen.lap, lapTime: lapTime,
+      date: new Date().toISOString(),
+    },
+    axis: { dist, time },
+    channels,
+  };
+
+  const suggestedName = slug(meta.car) + '-' + slug(meta.track) + '-lap' + chosen.lap + '.json';
+  return { json, suggestedName, laps: lapsOut, chosenLap: chosen.lap };
+}
