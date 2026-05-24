@@ -86,6 +86,7 @@ const SCALAR = {
   throttle: { v: 'Throttle',           fn: (x) => round(x, 3) },
   brake:    { v: 'Brake',              fn: (x) => round(x, 3) },
   gear:     { v: 'Gear',               fn: (x) => Math.round(x) },
+  rpm:      { v: 'RPM',                fn: (x) => Math.round(x) },
   steering: { v: 'SteeringWheelAngle', fn: (x) => round(x * 180 / Math.PI, 1) }, // rad -> deg
   latG:     { v: 'LatAccel',           fn: (x) => round(x / G, 2) },
   longG:    { v: 'LongAccel',          fn: (x) => round(x / G, 2) },

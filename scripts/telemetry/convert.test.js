@@ -33,6 +33,7 @@ function threeLapBuffer() {
     { name: 'Throttle', type: F, values: [1, 1, 0.5, 0.5, 1, 1] },
     { name: 'Brake', type: F, values: [0, 0, 0.5, 0.5, 0, 0] },
     { name: 'Gear', type: I, values: [4, 5, 3, 3, 4, 5] },
+    { name: 'RPM', type: F, values: [6000, 7000, 4500, 4600, 6200, 7100] },
     { name: 'SteeringWheelAngle', type: F, values: [0, Math.PI / 2, -Math.PI / 4, 0, 0, 0] },
     { name: 'LatAccel', type: F, values: [9.81, 0, 9.81, 0, 9.81, 0] },
     { name: 'LongAccel', type: F, values: [0, -9.81, 0, 0, 0, 0] },
@@ -76,6 +77,7 @@ test('convert applies unit conversions and channel mapping', () => {
   const { json } = convert(threeLapBuffer());          // lap 1 = records 0,1
   assert.deepEqual(json.channels.speed, [144, 151]);   // 40,42 m/s → kph, rounded
   assert.deepEqual(json.channels.gear, [4, 5]);
+  assert.deepEqual(json.channels.rpm, [6000, 7000]);
   assert.deepEqual(json.channels.throttle, [1, 1]);
   assert.equal(json.channels.latG[0], 1);              // 9.81 m/s² → 1.00 g
   assert.equal(json.channels.longG[1], -1);            // -9.81 → -1.00 g

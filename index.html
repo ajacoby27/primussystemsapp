@@ -9700,7 +9700,7 @@ function generate(){
 }
 
 /* ===== Telemetry viewer ===== */
-var TEL={session:null,lapIdx:0,toggles:{gforce:false,load:false,temps:false},view:null,compare:null,_drag:null,_fastIdx:0,colA:'#A78BFA',colB:'#ffd24a'};
+var TEL={session:null,lapIdx:0,toggles:{rpm:false,gforce:false,load:false,temps:false},view:null,compare:null,_drag:null,_fastIdx:0,colA:'#A78BFA',colB:'#ffd24a'};
 var TEL_DASH=[[],[5,3],[2,3],[7,2,2,2]];   // per-series dash patterns in compare mode
 window.addEventListener('resize',function(){
   if(TEL.session&&document.getElementById('telemetryView').style.display!=='none'&&document.getElementById('telPlot')){telDraw();}
@@ -9788,7 +9788,7 @@ function loadSampleLap(){telLoad(makeSampleLap());}
 function makeSampleLap(){
   var N=600, lapLen=7004;                                  // ~Spa length, metres
   var corners=[[0.10,95],[0.22,150],[0.34,80],[0.50,120],[0.63,70],[0.76,160],[0.89,100]];
-  var dist=[],time=[],speed=[],gear=[],latG=[],longG=[],throttle=[],brake=[],steer=[];
+  var dist=[],time=[],speed=[],gear=[],latG=[],longG=[],throttle=[],brake=[],steer=[],rpm=[];
   var tt={LF:[],RF:[],LR:[],RR:[]}, tl={LF:[],RF:[],LR:[],RR:[]};
   var t=0;
   for(var i=0;i<N;i++){
@@ -9803,6 +9803,7 @@ function makeSampleLap(){
     time.push(Math.round(t*1000)/1000);
     latG.push(Math.round(lat*2.3*dir*100)/100);
     steer.push(Math.round(-dir*lat*120));
+    var gg=(v<70?2:v<100?3:v<140?4:v<195?5:6);rpm.push(Math.round(Math.min(7800,Math.max(1800,(v/gg)*125))));
     tt.LF.push(Math.round(80+lat*22+(dir<0?6:0)));tt.RF.push(Math.round(80+lat*22+(dir>0?6:0)));
     tt.LR.push(Math.round(78+lat*15));tt.RR.push(Math.round(78+lat*15));
     tl.LF.push(Math.round(3500+lat*1900));tl.RF.push(Math.round(3500+lat*1900));
@@ -9818,10 +9819,10 @@ function makeSampleLap(){
   return {format:'primus-telemetry-v1',
     meta:{car:'Ferrari 296 GT3',track:'Spa-Francorchamps',driver:'A. Jacoby (sample)',lap:7,lapTime:fmtLapMs(Math.round(t*1000)),date:new Date().toISOString()},
     axis:{dist:dist,time:time},
-    channels:{throttle:throttle,brake:brake,speed:speed,gear:gear,steering:steer,latG:latG,longG:longG,tyreTemp:tt,tyreLoad:tl}};
+    channels:{throttle:throttle,brake:brake,speed:speed,gear:gear,rpm:rpm,steering:steer,latG:latG,longG:longG,tyreTemp:tt,tyreLoad:tl}};
 }
 
-var TEL_COL={speed:'#A78BFA',thr:'#00cc66',brk:'#ff5566',gear:'#D4BFFF',steer:'#5fd0c8',
+var TEL_COL={speed:'#A78BFA',thr:'#00cc66',brk:'#ff5566',gear:'#D4BFFF',steer:'#5fd0c8',rpm:'#ff8fb0',
   latG:'#7aa2ff',longG:'#ffb86b',LF:'#A78BFA',RF:'#7aa2ff',LR:'#00cc66',RR:'#ffb86b'};
 
 function mkS(name,color,data,step){return {name:name,color:color,data:data,step:!!step,cmp:function(c){return c[name];}};}
@@ -9837,6 +9838,7 @@ function telBuildRows(){
   }
   if(telHas(ch.gear)) rows.push({label:'Gear',fixed:[0,Math.max.apply(null,ch.gear)+1],series:[mkS('gear',TEL_COL.gear,ch.gear,true)]});
   if(telHas(ch.steering)) rows.push({label:'Steering (°)',fixed:null,sym:true,series:[mkS('steering',TEL_COL.steer,ch.steering)]});
+  if(TEL.toggles.rpm&&telHas(ch.rpm)) rows.push({label:'RPM',fixed:null,series:[mkS('rpm',TEL_COL.rpm,ch.rpm)]});
   if(TEL.toggles.gforce&&(telHas(ch.latG)||telHas(ch.longG))){
     var g=[];if(telHas(ch.latG))g.push(mkS('latG',TEL_COL.latG,ch.latG));
     if(telHas(ch.longG))g.push(mkS('longG',TEL_COL.longG,ch.longG));
@@ -9904,8 +9906,9 @@ function renderTelemetry(){
     +'<span class="tel-reload" onclick="telZoomOut()">zoom out</span>'
     +'<span class="tel-reload" onclick="telResetZoom()">reset zoom</span>'
     +'<span class="tel-reload" onclick="telReset()">Load another file</span>';
+  var thisLap='Lap '+curLap().lap+(curLap().lapTime?' ('+curLap().lapTime+')':'');
   var banner=TEL.compare
-    ? 'Comparing this lap ('+repEsc(curLap().lapTime||('Lap '+curLap().lap))+') vs '+repEsc(TEL.compare.label)+', each in its own colour.  Drag to zoom, scroll to zoom in/out, double-click to reset.'
+    ? 'Comparing <b style="color:'+TEL.colA+'">'+repEsc(thisLap)+'</b> vs <b style="color:'+TEL.colB+'">'+repEsc(TEL.compare.label)+'</b>.  Drag to zoom, scroll to zoom in/out, double-click to reset.'
     : 'Drag across the graph to zoom into a corner, scroll to zoom in/out, double-click to reset.';
   b.innerHTML='<div class="tel-head"><div class="tel-meta">'
     +'<b>'+repEsc(meta.car||'?')+'</b> · '+repEsc(meta.track||'?')+' · '+repEsc(meta.driver||'?')+'</div>'
@@ -9947,7 +9950,8 @@ function telZoomOut(){
 function telComparePick(v){
   if(v===''){return;}
   if(v==='file'){var f=document.getElementById('telCmpFile');if(f)f.click();var sel=document.getElementById('telCmpPick');if(sel)sel.value='';return;}
-  TEL.compare={label:'Lap '+TEL.session.laps[+v].lap,lap:TEL.session.laps[+v]};
+  var CL=TEL.session.laps[+v];
+  TEL.compare={label:'Lap '+CL.lap+(CL.lapTime?' ('+CL.lapTime+')':''),lap:CL};
   renderTelemetry();
 }
 function telClearCompare(){TEL.compare=null;renderTelemetry();}
@@ -9958,7 +9962,7 @@ function telCmpFileChosen(file){
     var o;try{o=JSON.parse(ev.target.result);}catch(_){return alert('Compare file is not valid JSON.');}
     var vd=validateTelemetry(o);if(!vd.ok)return alert('Compare file: '+vd.reason);
     var sess=telNormalize(o),fi=fastestLapIdx(sess.laps),L=sess.laps[fi];
-    TEL.compare={label:(sess.meta.driver||'file')+' Lap '+L.lap,lap:L};
+    TEL.compare={label:(sess.meta.driver||'file')+' Lap '+L.lap+(L.lapTime?' ('+L.lapTime+')':''),lap:L};
     renderTelemetry();
   };
   r.readAsText(file);
@@ -10028,7 +10032,8 @@ function telTrace(ctx,distArr,dataArr,d0,d1,plotW,y0,rh,rng,color,step,alpha,das
 function telRenderToggles(){
   var r=document.getElementById('telTogRow');if(!r)return;
   var ch=curLap().channels||{};
-  var defs=[['gforce','G-Force',(ch.latG||ch.longG)],
+  var defs=[['rpm','RPM',telHas(ch.rpm)],
+            ['gforce','G-Force',(ch.latG||ch.longG)],
             ['load','Tyre Load',!!ch.tyreLoad],
             ['temps','Tyre Temps',!!ch.tyreTemp]];
   r.innerHTML=defs.filter(function(d){return d[2];}).map(function(d){
@@ -10045,6 +10050,7 @@ function telFmtVal(name,v){
   if(name==='throttle'||name==='brake')return Math.round(v*100)+'%';
   if(name==='gear')return 'G'+Math.round(v);
   if(name==='speed')return Math.round(v)+' kph';
+  if(name==='rpm')return Math.round(v)+' rpm';
   if(name==='steering')return Math.round(v)+'°';
   if(name==='latG'||name==='longG')return v.toFixed(2)+'g';
   if(name==='delta')return (v>=0?'+':'')+v.toFixed(2)+'s';
