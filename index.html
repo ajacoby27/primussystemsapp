@@ -9840,7 +9840,7 @@ function renderTelemetry(){
   telRenderToggles();
   telDraw();
   var cur=document.getElementById('telCursor');
-  cur.addEventListener('mousemove',function(e){var r=cur.getBoundingClientRect();telDrawCursor((e.clientX-r.left)*(cur.width/r.width));});
+  cur.addEventListener('mousemove',function(e){var r=cur.getBoundingClientRect();telDrawCursor((e.clientX-r.left)*(TEL._w/r.width));});
   cur.addEventListener('mouseleave',function(){var c=cur.getContext('2d');c.clearRect(0,0,cur.width,cur.height);});
 }
 
@@ -9879,7 +9879,37 @@ function telDraw(){
 }
 
 function telRenderToggles(){var r=document.getElementById('telTogRow');if(r)r.innerHTML='';}
-function telDrawCursor(px){}
+function telSampleAtX(px){
+  var n=TEL.data.axis.dist.length, plotW=TEL._w-TEL_PAD-8;
+  var f=Math.max(0,Math.min(1,(px-TEL_PAD)/plotW));
+  return Math.round(f*(n-1));
+}
+function telFmtVal(name,v){
+  if(name==='throttle'||name==='brake')return Math.round(v*100)+'%';
+  if(name==='gear')return 'G'+Math.round(v);
+  if(name==='speed')return Math.round(v)+' kph';
+  if(name==='latG'||name==='longG')return v.toFixed(2)+'g';
+  return Math.round(v)+'';                                 // tyre load/temp + fallback
+}
+function telDrawCursor(px){
+  var cur=document.getElementById('telCursor');if(!cur||!TEL._rows)return;
+  var ctx=cur.getContext('2d');ctx.clearRect(0,0,TEL._w,TEL._h);
+  var i=telSampleAtX(px), plotW=TEL._w-TEL_PAD-8;
+  var x=TEL_PAD+(i/(TEL.data.axis.dist.length-1))*plotW;
+  ctx.strokeStyle='rgba(212,191,255,0.55)';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,TEL._h);ctx.stroke();
+  ctx.fillStyle='#D4BFFF';ctx.font='11px Barlow';ctx.textAlign=x>TEL._w-90?'right':'left';
+  ctx.fillText(Math.round(TEL.data.axis.dist[i])+' m',x+(x>TEL._w-90?-4:4),11);
+  TEL._rows.forEach(function(row,ri){
+    var y0=ri*TEL_ROWH+TEL_TOP, yy=y0+14;
+    ctx.textAlign='right';
+    row.series.forEach(function(s){
+      ctx.fillStyle=s.color;
+      ctx.fillText(telFmtVal(s.name,s.data[i]),TEL._w-10,yy);
+      yy+=13;
+    });
+  });
+}
 
 // Show the welcome landing page on first load.
 showView('welcome');
