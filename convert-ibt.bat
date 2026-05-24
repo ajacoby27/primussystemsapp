@@ -1,23 +1,25 @@
 @echo off
 setlocal
-REM Drag an iRacing .ibt file onto this file to convert it to a Primus telemetry JSON
-REM (written next to the .ibt). Manual use: convert-ibt.bat "C:\path\to\file.ibt" [lapNumber]
-where node >nul 2>nul
+set "LOG=%~dp0convert-log.txt"
+echo ==== %DATE% %TIME% ==== > "%LOG%"
+echo arg1=[%~1] >> "%LOG%"
+echo batdir=[%~dp0] >> "%LOG%"
+echo --- where node --- >> "%LOG%"
+where node >> "%LOG%" 2>&1
 if errorlevel 1 (
-  echo.
-  echo Node.js was not found on your PATH.
-  echo Install Node.js from https://nodejs.org then run this again.
-  echo.
+  echo NODE_NOT_FOUND >> "%LOG%"
+  echo Node.js was not found. See convert-log.txt
+  type "%LOG%"
   pause
   exit /b 1
 )
-if "%~1"=="" (
-  echo.
-  echo Drag an iRacing .ibt file onto this batch file.
-  echo.
-  pause
-  exit /b 1
-)
-node "%~dp0scripts\telemetry\cli.js" "%~1" %2
+echo --- node version --- >> "%LOG%"
+node -v >> "%LOG%" 2>&1
+echo --- running converter --- >> "%LOG%"
+node "%~dp0scripts\telemetry\cli.js" "%~1" %2 >> "%LOG%" 2>&1
+echo exitcode=%errorlevel% >> "%LOG%"
+echo.
+echo ===== RESULT (also saved to convert-log.txt) =====
+type "%LOG%"
 echo.
 pause

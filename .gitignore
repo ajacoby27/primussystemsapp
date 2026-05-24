@@ -15,3 +15,5 @@ scripts/reports/_capture.js
 Thumbs.db
 desktop.ini
 *.pdf
+
+convert-log.txt
