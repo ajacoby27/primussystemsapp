@@ -61,6 +61,9 @@ body{background-color:#0f0f14;background-image:linear-gradient(45deg,#13131a 25%
 .tel-plot .tel-cursor{position:absolute;left:0;top:0;}
 .tel-banner{font-size:0.8rem;color:var(--mut2);margin-bottom:0.6rem;}
 .tel-err{color:#ff7a8a;font-size:0.9rem;padding:0.6rem 0;}
+.tel-latest{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;background:rgba(167,139,250,0.07);border:1px solid var(--acc);border-radius:8px;padding:14px 16px;margin:6px 0 14px;}
+.tel-latest-t{font-size:0.68rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--mut2);}
+.tel-latest-d{font-size:1.08rem;color:var(--txt);margin-top:3px;}
 .tel-clr{display:inline-flex;align-items:center;}
 .tel-clr input[type=color]{width:26px;height:22px;border:1px solid var(--b2);border-radius:4px;background:var(--s2);cursor:pointer;padding:1px;}
 .tel-map-wrap{position:relative;background:var(--s1);border:1px solid var(--b1);border-radius:4px;margin:8px 0;max-width:560px;}
@@ -9736,9 +9739,19 @@ function curLap(){return (TEL.lapIdx==='opt'&&TEL.session.optimal)?TEL.session.o
 function lapMs(str){if(!str)return Infinity;var m=/(\d+):(\d+(?:\.\d+)?)/.exec(str);return m?(+m[1])*60000+(+m[2])*1000:Infinity;}
 function fastestLapIdx(laps){var best=-1,bt=Infinity;for(var i=0;i<laps.length;i++){if(laps[i].complete){var t=lapMs(laps[i].lapTime);if(t<bt){bt=t;best=i;}}}return best<0?0:best;}
 function telNormalize(o){
-  if(o.format==='primus-telemetry-v2'){return {meta:o.meta||{},laps:(o.laps||[]).map(function(L){return {lap:L.lap,lapTime:L.lapTime,complete:!!L.complete,axis:L.axis,channels:L.channels||{}};})};}
-  var m=o.meta||{};
-  return {meta:{car:m.car,track:m.track,driver:m.driver},laps:[{lap:m.lap,lapTime:m.lapTime,complete:true,axis:o.axis,channels:o.channels||{}}]};
+  var sess;
+  if(o.format==='primus-telemetry-v2'){sess={meta:o.meta||{},laps:(o.laps||[]).map(function(L){return {lap:L.lap,lapTime:L.lapTime,complete:!!L.complete,axis:L.axis,channels:L.channels||{}};})};}
+  else{var m=o.meta||{};sess={meta:{car:m.car,track:m.track,driver:m.driver},laps:[{lap:m.lap,lapTime:m.lapTime,complete:true,axis:o.axis,channels:o.channels||{}}]};}
+  telFixComplete(sess.laps);
+  return sess;
+}
+// Demote any "lap" that didn't cover ~the full track (reset/off/in-out laps that
+// the Lap counter ticked through) so they don't pollute fastest/optimal.
+function telFixComplete(laps){
+  var trackLen=0;
+  laps.forEach(function(L){var d=L.axis&&L.axis.dist;if(d&&d.length){for(var i=0;i<d.length;i++)if(d[i]>trackLen)trackLen=d[i];}});
+  laps.forEach(function(L){var d=L.axis&&L.axis.dist;var span=(d&&d.length)?(d[d.length-1]-d[0]):0;
+    if(!L.lapTime||(trackLen&&span<0.85*trackLen))L.complete=false;});
 }
 function telLoad(o){TEL.session=telNormalize(o);TEL._fastIdx=fastestLapIdx(TEL.session.laps);TEL.lapIdx=TEL._fastIdx;TEL.session.optimal=telBuildOptimalLap();TEL.view=null;TEL.compare=null;renderTelemetry();}
 
@@ -9774,6 +9787,7 @@ function renderTelemetryShell(){
   host.innerHTML=''
     +'<div class="ptitle">Telemetry</div>'
     +'<div class="psub">Drop a lap telemetry file to see its traces. <span class="tel-reload" onclick="loadSampleLap()">Load a sample lap</span></div>'
+    +'<div id="telLatest"></div>'
     +'<div class="tel-drop"><div class="dropzone" id="telDrop" onclick="document.getElementById(\'telFile\').click()" ondragover="telOver(event)" ondragleave="telLeave()" ondrop="telDrop(event)">'
       +'<input type="file" id="telFile" accept=".json,.ptlm" onchange="telPick(this.files[0])">'
       +'<div class="dz-icon">[ ~ ]</div>'
@@ -9781,8 +9795,26 @@ function renderTelemetryShell(){
       +'<div class="dz-sub">A Primus telemetry file (.json), or click to browse</div>'
     +'</div></div>'
     +'<div id="telBody"></div>';
-  if(TEL.session)renderTelemetry();
+  if(TEL.session){renderTelemetry();}
+  else{telTryLoadLatest();}
 }
+// Pull in the watcher-written latest session (telemetry-latest.js next to index.html).
+// Works on file:// because it's loaded as a <script>, not fetch().
+function telTryLoadLatest(){
+  var old=document.getElementById('telLatestScript');if(old&&old.parentNode)old.parentNode.removeChild(old);
+  var s=document.createElement('script');s.id='telLatestScript';s.src='telemetry-latest.js?t='+Date.now();
+  s.onload=function(){telShowLatest(window.PRIMUS_LATEST);};
+  s.onerror=function(){/* none available — only present after the watcher has run locally */};
+  document.body.appendChild(s);
+}
+function telShowLatest(p){
+  var host=document.getElementById('telLatest');if(!host||!p||!p.data)return;
+  var s=p.summary||{};
+  host.innerHTML='<div class="tel-latest"><div><div class="tel-latest-t">Last session detected</div>'
+    +'<div class="tel-latest-d">&#127937; <b>'+repEsc(s.track||'?')+'</b> &middot; '+repEsc(s.car||'?')+' &middot; '+(s.laps||'?')+' laps &middot; best <b>'+repEsc(s.fastest||'—')+'</b></div></div>'
+    +'<button class="tel-mapbtn" onclick="telAnalyzeLatest()">Analyze last session</button></div>';
+}
+function telAnalyzeLatest(){if(window.PRIMUS_LATEST&&window.PRIMUS_LATEST.data)telLoad(window.PRIMUS_LATEST.data);}
 
 function telOver(e){e.preventDefault();document.getElementById('telDrop').classList.add('over');}
 function telLeave(){document.getElementById('telDrop').classList.remove('over');}

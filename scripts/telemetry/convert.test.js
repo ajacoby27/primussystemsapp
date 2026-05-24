@@ -111,6 +111,19 @@ test('convert throws on a file with no usable laps', () => {
   assert.throws(() => convert(buf), /no lap/i);
 });
 
+test('convert rejects a partial lap (counter ticked without full distance)', () => {
+  // lap 2 has a successor and positive time but only covers 500 of ~2000m -> not "complete"
+  const buf = makeFakeIbt([
+    { name: 'Lap', type: I, values: [1, 1, 2, 2, 3, 3] },
+    { name: 'SessionTime', type: D, values: [0, 1, 2, 3, 4, 5] },
+    { name: 'LapDist', type: F, values: [0, 2000, 0, 500, 0, 2000] },
+    { name: 'Speed', type: F, values: [40, 42, 38, 39, 41, 43] },
+  ]);
+  const { laps } = convertSession(buf);
+  assert.equal(laps[0].complete, true);    // full-distance lap
+  assert.equal(laps[1].complete, false);   // partial lap rejected despite having a time
+});
+
 test('convertSession emits a v2 file with every lap', () => {
   const { json, chosenLap, laps, suggestedName } = convertSession(threeLapBuffer());
   assert.equal(json.format, 'primus-telemetry-v2');

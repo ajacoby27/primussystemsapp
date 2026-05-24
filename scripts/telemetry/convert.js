@@ -69,7 +69,10 @@ export function extractSectors(yaml) {
 
 // Group records into laps by the Lap channel. Returns
 // [{lap, startIdx, endIdx, timeSec|null, complete}] in order of appearance.
-function splitLaps(lapArr, timeArr, recordCount) {
+// A lap is only "complete" (a real timed lap) if it has a successor AND covers
+// ~the full track distance — this rejects out/in-laps and reset/off laps where
+// the Lap counter ticks over without a full lap being driven.
+function splitLaps(lapArr, timeArr, distArr, trackLen, recordCount) {
   const segs = [];
   let curLap = lapArr ? lapArr[0] : 1;
   let start = 0;
@@ -87,7 +90,9 @@ function splitLaps(lapArr, timeArr, recordCount) {
     let timeSec = null, complete = false;
     if (next && timeArr) {
       timeSec = timeArr[next.startIdx] - timeArr[s.startIdx];
-      complete = timeSec > 0;
+      const span = distArr ? (distArr[s.endIdx] - distArr[s.startIdx]) : trackLen;
+      const fullDistance = !trackLen || span >= 0.85 * trackLen;
+      complete = timeSec > 0 && fullDistance;
     }
     return { ...s, timeSec, complete };
   });
@@ -154,9 +159,11 @@ function prepare(buf) {
   const lapArr = ibt.getVar('Lap');
   const timeArr = ibt.getVar('SessionTime');
   if (!lapArr) throw new Error('No lap data found in file (missing Lap channel).');
-  const laps = splitLaps(lapArr, timeArr, n);
-  const meta = extractMeta(ibt.sessionYaml);
   const distVar = ibt.getVar('LapDist');
+  let trackLen = 0;
+  if (distVar) for (let i = 0; i < distVar.length; i++) if (distVar[i] > trackLen) trackLen = distVar[i];
+  const laps = splitLaps(lapArr, timeArr, distVar, trackLen, n);
+  const meta = extractMeta(ibt.sessionYaml);
   return { ibt, laps, meta, timeArr, distVar };
 }
 

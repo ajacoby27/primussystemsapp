@@ -17,3 +17,5 @@ desktop.ini
 *.pdf
 
 convert-log.txt
+
+telemetry-latest.js
