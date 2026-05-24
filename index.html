@@ -66,6 +66,12 @@ body{background-color:#0f0f14;background-image:linear-gradient(45deg,#13131a 25%
 .tel-map-wrap{position:relative;background:var(--s1);border:1px solid var(--b1);border-radius:4px;margin:8px 0;max-width:560px;}
 .tel-map-wrap.tel-map-big{max-width:1100px;}
 .tel-map-wrap.tel-map-big .tel-cursor{cursor:crosshair;}
+.tel-mapbtn{display:inline-flex;align-items:center;gap:7px;background:var(--acc);color:#0b0e16;font-weight:700;font-size:0.9rem;padding:8px 16px;border-radius:6px;cursor:pointer;border:none;font-family:'Barlow',sans-serif;letter-spacing:0.02em;}
+.tel-mapbtn:hover{background:var(--acc2);}
+.tel-legend{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:0.82rem;color:var(--txt);background:var(--s1);border:1px solid var(--b1);border-radius:6px;padding:10px 13px;margin:4px 0 12px;}
+.tel-legend .lg{display:inline-flex;align-items:center;gap:6px;}
+.tel-legend .sw{width:24px;height:5px;border-radius:3px;display:inline-block;}
+.tel-legend .dotmark{width:12px;height:12px;border-radius:50%;border:1.5px solid #0b0e16;display:inline-block;}
 .tel-map-wrap canvas{display:block;width:100%;}
 .tel-map-wrap .tel-cursor{position:absolute;left:0;top:0;}
 .tel-slider-wrap{margin:7px 0 2px;padding:0 8px 0 46px;}
@@ -9978,8 +9984,8 @@ function renderTelemetry(){
     +(TEL.compare?'<span class="tel-reload" onclick="telClearCompare()">clear compare</span>':'')
     +'<span class="tel-reload" onclick="telZoomOut()">zoom out</span>'
     +'<span class="tel-reload" onclick="telResetZoom()">reset zoom</span>'
-    +((telHas(curLap().channels.lat)&&telHas(curLap().channels.lon))?'<span class="tel-reload" onclick="telOpenMap()">Track map &#9656;</span>':'')
-    +'<span class="tel-reload" onclick="telReset()">Load another file</span>';
+    +'<span class="tel-reload" onclick="telReset()">Load another file</span>'
+    +((telHas(curLap().channels.lat)&&telHas(curLap().channels.lon))?'<button class="tel-mapbtn" onclick="telOpenMap()">&#9678; Track Map</button>':'');
   var thisLap='Lap '+curLap().lap+(curLap().lapTime?' ('+curLap().lapTime+')':'');
   var banner=TEL.compare
     ? 'Comparing <b style="color:'+TEL.colA+'">'+repEsc(thisLap)+'</b> vs <b style="color:'+TEL.colB+'">'+repEsc(TEL.compare.label)+'</b>.  Drag to zoom, scroll to zoom in/out, double-click to reset.'
@@ -10156,6 +10162,7 @@ function telDrawMap(){
     var thr=curLap().channels.throttle,brk=curLap().channels.brake;
     ctx.lineWidth=3;ctx.lineJoin='round';ctx.lineCap='round';
     for(var i=1;i<P.x.length;i++){ctx.strokeStyle=telInputColor(thr?thr[i]:null,brk?brk[i]:null);var a=telMapScreen(P.x[i-1],P.y[i-1]),b2=telMapScreen(P.x[i],P.y[i]);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b2[0],b2[1]);ctx.stroke();}
+    telMapBrakeMarkers(ctx,curLap(),'#ffffff');
   }
 }
 function telMapSolid(ctx,XY,col,w){if(!XY)return;ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineJoin='round';ctx.lineCap='round';ctx.beginPath();for(var i=0;i<XY.x.length;i++){var s=telMapScreen(XY.x[i],XY.y[i]);if(i===0)ctx.moveTo(s[0],s[1]);else ctx.lineTo(s[0],s[1]);}ctx.stroke();}
@@ -10226,12 +10233,22 @@ function renderMapPage(b){
     +(TEL.compare?'<span class="tel-reload" onclick="telClearCompare()">clear compare</span>':'')
     +'<span class="tel-reload" onclick="telMapReset()">reset map</span>'
     +'<span class="tel-reload" onclick="telCloseMap()">&#9666; Back to traces</span>';
+  var note='<span style="color:var(--mut2);margin-left:auto;">scroll = zoom into a corner &middot; drag = pan</span>';
   var legend=TEL.compare
-    ? 'Lines: <b style="color:'+TEL.colA+'">this lap</b> vs <b style="color:'+TEL.colB+'">'+repEsc(TEL.compare.label)+'</b>; dots mark where each starts braking. Scroll to zoom a corner, drag to pan.'
-    : 'Line colour: <b style="color:hsl(0,76%,55%)">braking</b> &middot; <b style="color:hsl(120,60%,48%)">throttle</b> &middot; <span style="color:#9a9aa8">coasting</span>. Scroll to zoom a corner, drag to pan.';
+    ? '<div class="tel-legend">'
+      +'<span class="lg"><span class="sw" style="background:'+TEL.colA+'"></span>This lap ('+repEsc(curLap().lapTime||('Lap '+curLap().lap))+')</span>'
+      +'<span class="lg"><span class="sw" style="background:'+TEL.colB+'"></span>'+repEsc(TEL.compare.label)+'</span>'
+      +'<span class="lg"><span class="dotmark" style="background:'+TEL.colA+'"></span><span class="dotmark" style="background:'+TEL.colB+'"></span>= where each lap starts braking</span>'
+      +note+'</div>'
+    : '<div class="tel-legend">'
+      +'<span class="lg"><span class="sw" style="background:hsl(0,76%,55%)"></span>Braking</span>'
+      +'<span class="lg"><span class="sw" style="background:hsl(120,60%,48%)"></span>On throttle</span>'
+      +'<span class="lg"><span class="sw" style="background:#6b6b7c"></span>Coasting</span>'
+      +'<span class="lg"><span class="dotmark" style="background:#fff"></span>= brake point (where you start braking)</span>'
+      +note+'</div>';
   b.innerHTML='<div class="tel-head"><div class="tel-meta"><b>'+repEsc(meta.car||'?')+'</b> &middot; '+repEsc(meta.track||'?')+' &mdash; Track map</div>'
     +'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'+ctrls+'</div></div>'
-    +'<div class="tel-banner">'+legend+'</div>'
+    +legend
     +'<div id="telMapWrap" class="tel-map-wrap tel-map-big"><canvas id="telMapBase"></canvas><canvas id="telMapCursor" class="tel-cursor"></canvas></div>'
     +'<div class="tel-plot" id="telTBPlot"><canvas id="telTBBase"></canvas><canvas id="telTBCursor" class="tel-cursor"></canvas></div>'
     +'<input type="file" id="telCmpFile" accept=".json" style="display:none" onchange="telCmpFileChosen(this.files[0])">';
