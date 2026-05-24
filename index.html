@@ -9849,14 +9849,21 @@ function telBuildRows(){
     if(telHas(ch.longG))g.push(mkS('longG',TEL_COL.longG,ch.longG));
     rows.push({label:'G-Force',fixed:null,sym:true,series:g});
   }
-  if(TEL.toggles.load&&ch.tyreLoad&&telCorners(ch.tyreLoad,'tyreLoad').length) rows.push({label:'Tyre Load (N)',fixed:null,series:telCorners(ch.tyreLoad,'tyreLoad')});
-  if(TEL.toggles.temps&&ch.tyreTemp&&telCorners(ch.tyreTemp,'tyreTemp').length) rows.push({label:'Tyre Temp (°C)',fixed:null,series:telCorners(ch.tyreTemp,'tyreTemp')});
+  if(TEL.toggles.load&&ch.tyreLoad) telTyreRows(rows,'tyreLoad',ch.tyreLoad,'Tyre Load','(N)');
+  if(TEL.toggles.temps&&ch.tyreTemp) telTyreRows(rows,'tyreTemp',ch.tyreTemp,'Tyre Temp','(°C)');
   if(TEL.compare&&TEL.toggles.delta){var dl=telDeltaSeries();if(dl)rows.unshift({label:'Δt vs '+TEL.compare.label+' (s, +=slower)',fixed:null,zero:true,solo:true,series:[{name:'delta',color:'#e8e8ee',data:dl,step:false,cmp:function(){return null;}}]});}
   return rows;
 }
 function telHas(a){return Array.isArray(a)&&a.length>0;}
 function telCorners(obj,group){return ['LF','RF','LR','RR'].filter(function(k){return telHas(obj[k]);})
   .map(function(k){return {name:k,color:TEL_COL[k],data:obj[k],step:false,cmp:(function(corner){return function(c){return c[group]&&c[group][corner];};})(k)};});}
+// One row per tyre (LF/RF/LR/RR), all sharing the group's Y-scale (tyreGroup).
+function telTyreRows(rows,group,obj,label,unit){
+  ['LF','RF','LR','RR'].forEach(function(c){
+    if(telHas(obj[c])) rows.push({label:label+' '+c+' '+unit,fixed:null,tyreGroup:group,
+      series:[{name:c,color:TEL_COL[c],data:obj[c],step:false,cmp:(function(cc){return function(chs){return chs[group]&&chs[group][cc];};})(c)}]});
+  });
+}
 
 function telFullRange(){var d=curLap().axis.dist,mn=Infinity,mx=-Infinity;for(var i=0;i<d.length;i++){if(d[i]<mn)mn=d[i];if(d[i]>mx)mx=d[i];}if(!isFinite(mn)){mn=0;mx=1;}if(mx-mn<1)mx=mn+1;return [mn,mx];}
 function telViewRange(){if(TEL.view&&(TEL.view.d1-TEL.view.d0)>1)return [TEL.view.d0,TEL.view.d1];return telFullRange();}
@@ -9921,7 +9928,12 @@ function rowRange(row,distP,distC,d0,d1){
   if(row.fixed)return row.fixed;
   var mn=Infinity,mx=-Infinity;
   function scan(distArr,dataArr){if(!distArr||!dataArr)return;var len=Math.min(distArr.length,dataArr.length);for(var i=0;i<len;i++){var dd=distArr[i];if(dd<d0||dd>d1)continue;var v=dataArr[i];if(v==null||isNaN(v))continue;if(v<mn)mn=v;if(v>mx)mx=v;}}
-  row.series.forEach(function(s){scan(distP,s.data);if(TEL.compare)scan(distC,s.cmp(TEL.compare.lap.channels));});
+  if(row.tyreGroup){
+    var gp=curLap().channels[row.tyreGroup]||{};['LF','RF','LR','RR'].forEach(function(c){scan(distP,gp[c]);});
+    if(TEL.compare){var gc=TEL.compare.lap.channels[row.tyreGroup]||{};['LF','RF','LR','RR'].forEach(function(c){scan(distC,gc[c]);});}
+  } else {
+    row.series.forEach(function(s){scan(distP,s.data);if(TEL.compare)scan(distC,s.cmp(TEL.compare.lap.channels));});
+  }
   if(!isFinite(mn)){mn=0;mx=1;}
   if(row.zero){if(mn>0)mn=0;if(mx<0)mx=0;}
   if(row.sym){var a=Math.max(Math.abs(mn),Math.abs(mx))||1;return[-a,a];}
