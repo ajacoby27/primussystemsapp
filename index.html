@@ -9698,22 +9698,44 @@ function generate(){
 }
 
 /* ===== Telemetry viewer ===== */
-var TEL={data:null,toggles:{gforce:false,load:false,temps:false}};
+var TEL={session:null,lapIdx:0,toggles:{gforce:false,load:false,temps:false},view:null,compare:null,_drag:null,_fastIdx:0};
 window.addEventListener('resize',function(){
-  if(TEL.data&&document.getElementById('telemetryView').style.display!=='none'&&document.getElementById('telPlot')){telDraw();}
+  if(TEL.session&&document.getElementById('telemetryView').style.display!=='none'&&document.getElementById('telPlot')){telDraw();}
 });
+window.addEventListener('mouseup',function(){
+  if(!TEL._drag)return;
+  var dx=Math.abs(TEL._drag.x1-TEL._drag.x0);
+  if(dx>5){var da=telDistForX(TEL._drag.x0),db=telDistForX(TEL._drag.x1);TEL.view={d0:Math.min(da,db),d1:Math.max(da,db)};TEL._drag=null;renderTelemetry();}
+  else{TEL._drag=null;var cc=document.getElementById('telCursor');if(cc&&TEL._w)cc.getContext('2d').clearRect(0,0,TEL._w,TEL._h);}
+});
+function curLap(){return TEL.session.laps[TEL.lapIdx];}
+function lapMs(str){if(!str)return Infinity;var m=/(\d+):(\d+(?:\.\d+)?)/.exec(str);return m?(+m[1])*60000+(+m[2])*1000:Infinity;}
+function fastestLapIdx(laps){var best=-1,bt=Infinity;for(var i=0;i<laps.length;i++){if(laps[i].complete){var t=lapMs(laps[i].lapTime);if(t<bt){bt=t;best=i;}}}return best<0?0:best;}
+function telNormalize(o){
+  if(o.format==='primus-telemetry-v2'){return {meta:o.meta||{},laps:(o.laps||[]).map(function(L){return {lap:L.lap,lapTime:L.lapTime,complete:!!L.complete,axis:L.axis,channels:L.channels||{}};})};}
+  var m=o.meta||{};
+  return {meta:{car:m.car,track:m.track,driver:m.driver},laps:[{lap:m.lap,lapTime:m.lapTime,complete:true,axis:o.axis,channels:o.channels||{}}]};
+}
+function telLoad(o){TEL.session=telNormalize(o);TEL._fastIdx=fastestLapIdx(TEL.session.laps);TEL.lapIdx=TEL._fastIdx;TEL.view=null;TEL.compare=null;renderTelemetry();}
 
 function fmtLapMs(ms){var m=Math.floor(ms/60000),s=((ms%60000)/1000);return m+':'+(s<10?'0':'')+s.toFixed(3);}
 
 function validateTelemetry(o){
   if(!o||typeof o!=='object')return{ok:false,reason:'Not a telemetry file.'};
-  if(o.format!=='primus-telemetry-v1')return{ok:false,reason:'Not a Primus telemetry file.'};
-  if(!o.axis||!Array.isArray(o.axis.dist)||o.axis.dist.length<2)return{ok:false,reason:'File has no distance axis.'};
-  var ch=o.channels||{};
-  var has=['speed','throttle','brake','gear','latG','longG'].some(function(k){return Array.isArray(ch[k]);})
-    || (ch.tyreTemp&&ch.tyreTemp.LF)||(ch.tyreLoad&&ch.tyreLoad.LF);
-  if(!has)return{ok:false,reason:'File has no usable channels.'};
-  return{ok:true};
+  if(o.format==='primus-telemetry-v2'){
+    if(!Array.isArray(o.laps)||!o.laps.length)return{ok:false,reason:'File has no laps.'};
+    var L=o.laps[0];
+    if(!L||!L.axis||!Array.isArray(L.axis.dist)||L.axis.dist.length<2)return{ok:false,reason:'Lap has no distance axis.'};
+    return{ok:true};
+  }
+  if(o.format==='primus-telemetry-v1'){
+    if(!o.axis||!Array.isArray(o.axis.dist)||o.axis.dist.length<2)return{ok:false,reason:'File has no distance axis.'};
+    var ch=o.channels||{};
+    var has=['speed','throttle','brake','gear','steering','latG','longG'].some(function(k){return telHas(ch[k]);})||(ch.tyreTemp&&ch.tyreTemp.LF)||(ch.tyreLoad&&ch.tyreLoad.LF);
+    if(!has)return{ok:false,reason:'File has no usable channels.'};
+    return{ok:true};
+  }
+  return{ok:false,reason:'Not a Primus telemetry file.'};
 }
 
 function initTelemetry(){
@@ -9735,7 +9757,7 @@ function renderTelemetryShell(){
       +'<div class="dz-sub">A Primus telemetry file (.json), or click to browse</div>'
     +'</div></div>'
     +'<div id="telBody"></div>';
-  if(TEL.data)renderTelemetry();
+  if(TEL.session)renderTelemetry();
 }
 
 function telOver(e){e.preventDefault();document.getElementById('telDrop').classList.add('over');}
@@ -9748,7 +9770,7 @@ function telPick(file){
     var o;try{o=JSON.parse(ev.target.result);}catch(_){return telError('Couldn’t read this file (not valid JSON).');}
     var v=validateTelemetry(o);
     if(!v.ok)return telError(v.reason);
-    TEL.data=o;renderTelemetry();
+    telLoad(o);
   };
   r.readAsText(file);
 }
@@ -9758,7 +9780,7 @@ function telError(msg){
   if(b)b.innerHTML='<div class="tel-err">'+repEsc(msg)+'</div>';
 }
 
-function loadSampleLap(){TEL.data=makeSampleLap();renderTelemetry();}
+function loadSampleLap(){telLoad(makeSampleLap());}
 
 function makeSampleLap(){
   var N=600, lapLen=7004;                                  // ~Spa length, metres
@@ -9795,36 +9817,44 @@ function makeSampleLap(){
     channels:{throttle:throttle,brake:brake,speed:speed,gear:gear,latG:latG,longG:longG,tyreTemp:tt,tyreLoad:tl}};
 }
 
-var TEL_COL={speed:'#A78BFA',thr:'#00cc66',brk:'#ff5566',gear:'#D4BFFF',
+var TEL_COL={speed:'#A78BFA',thr:'#00cc66',brk:'#ff5566',gear:'#D4BFFF',steer:'#5fd0c8',
   latG:'#7aa2ff',longG:'#ffb86b',LF:'#A78BFA',RF:'#7aa2ff',LR:'#00cc66',RR:'#ffb86b'};
 
-// Each row: {label, fixed:[min,max]|null, series:[{name,color,data,step?}]}
+function mkS(name,color,data,step){return {name:name,color:color,data:data,step:!!step,cmp:function(c){return c[name];}};}
+
+// Each row: {label, fixed:[min,max]|null, sym?, series:[{name,color,data,step,cmp}]}
 function telBuildRows(){
-  var ch=TEL.data.channels||{}, rows=[];
-  if(telHas(ch.speed)) rows.push({label:'Speed (kph)',fixed:null,series:[{name:'speed',color:TEL_COL.speed,data:ch.speed}]});
+  var ch=curLap().channels||{}, rows=[];
+  if(telHas(ch.speed)) rows.push({label:'Speed (kph)',fixed:null,series:[mkS('speed',TEL_COL.speed,ch.speed)]});
   if(telHas(ch.throttle)||telHas(ch.brake)){
-    var s=[];if(telHas(ch.throttle))s.push({name:'throttle',color:TEL_COL.thr,data:ch.throttle});
-    if(telHas(ch.brake))s.push({name:'brake',color:TEL_COL.brk,data:ch.brake});
+    var s=[];if(telHas(ch.throttle))s.push(mkS('throttle',TEL_COL.thr,ch.throttle));
+    if(telHas(ch.brake))s.push(mkS('brake',TEL_COL.brk,ch.brake));
     rows.push({label:'Throttle / Brake',fixed:[0,1],series:s});
   }
-  if(telHas(ch.gear)) rows.push({label:'Gear',fixed:[0,Math.max.apply(null,ch.gear)+1],series:[{name:'gear',color:TEL_COL.gear,data:ch.gear,step:true}]});
+  if(telHas(ch.gear)) rows.push({label:'Gear',fixed:[0,Math.max.apply(null,ch.gear)+1],series:[mkS('gear',TEL_COL.gear,ch.gear,true)]});
+  if(telHas(ch.steering)) rows.push({label:'Steering (°)',fixed:null,sym:true,series:[mkS('steering',TEL_COL.steer,ch.steering)]});
   if(TEL.toggles.gforce&&(telHas(ch.latG)||telHas(ch.longG))){
-    var g=[];if(telHas(ch.latG))g.push({name:'latG',color:TEL_COL.latG,data:ch.latG});
-    if(telHas(ch.longG))g.push({name:'longG',color:TEL_COL.longG,data:ch.longG});
+    var g=[];if(telHas(ch.latG))g.push(mkS('latG',TEL_COL.latG,ch.latG));
+    if(telHas(ch.longG))g.push(mkS('longG',TEL_COL.longG,ch.longG));
     rows.push({label:'G-Force',fixed:null,sym:true,series:g});
   }
-  if(TEL.toggles.load&&ch.tyreLoad&&telCorners(ch.tyreLoad).length) rows.push({label:'Tyre Load (N)',fixed:null,series:telCorners(ch.tyreLoad)});
-  if(TEL.toggles.temps&&ch.tyreTemp&&telCorners(ch.tyreTemp).length) rows.push({label:'Tyre Temp (°C)',fixed:null,series:telCorners(ch.tyreTemp)});
+  if(TEL.toggles.load&&ch.tyreLoad&&telCorners(ch.tyreLoad,'tyreLoad').length) rows.push({label:'Tyre Load (N)',fixed:null,series:telCorners(ch.tyreLoad,'tyreLoad')});
+  if(TEL.toggles.temps&&ch.tyreTemp&&telCorners(ch.tyreTemp,'tyreTemp').length) rows.push({label:'Tyre Temp (°C)',fixed:null,series:telCorners(ch.tyreTemp,'tyreTemp')});
   return rows;
 }
 function telHas(a){return Array.isArray(a)&&a.length>0;}
-function telCorners(obj){return ['LF','RF','LR','RR'].filter(function(k){return telHas(obj[k]);})
-  .map(function(k){return {name:k,color:TEL_COL[k],data:obj[k]};});}
+function telCorners(obj,group){return ['LF','RF','LR','RR'].filter(function(k){return telHas(obj[k]);})
+  .map(function(k){return {name:k,color:TEL_COL[k],data:obj[k],step:false,cmp:(function(corner){return function(c){return c[group]&&c[group][corner];};})(k)};});}
 
-function telRange(row){
+function telFullRange(){var d=curLap().axis.dist,mn=Infinity,mx=-Infinity;for(var i=0;i<d.length;i++){if(d[i]<mn)mn=d[i];if(d[i]>mx)mx=d[i];}if(!isFinite(mn)){mn=0;mx=1;}if(mx-mn<1)mx=mn+1;return [mn,mx];}
+function telViewRange(){if(TEL.view&&(TEL.view.d1-TEL.view.d0)>1)return [TEL.view.d0,TEL.view.d1];return telFullRange();}
+function telNearest(distArr,d){var hi=distArr.length-1;if(hi<=0)return 0;if(d<=distArr[0])return 0;if(d>=distArr[hi])return hi;var lo=0;while(lo<=hi){var mid=(lo+hi)>>1;if(distArr[mid]<d)lo=mid+1;else hi=mid-1;}if(lo<=0)return 0;if(lo>=distArr.length)return distArr.length-1;return (Math.abs(distArr[lo]-d)<Math.abs(distArr[lo-1]-d))?lo:lo-1;}
+function telDistForX(px){var span=(TEL._d1-TEL._d0)||1,f=(px-TEL_PAD)/(TEL._plotW||1);if(f<0)f=0;if(f>1)f=1;return TEL._d0+f*span;}
+function rowRange(row,distP,distC,d0,d1){
   if(row.fixed)return row.fixed;
   var mn=Infinity,mx=-Infinity;
-  row.series.forEach(function(s){for(var i=0;i<s.data.length;i++){var v=s.data[i];if(v<mn)mn=v;if(v>mx)mx=v;}});
+  function scan(distArr,dataArr){if(!distArr||!dataArr)return;var len=Math.min(distArr.length,dataArr.length);for(var i=0;i<len;i++){var dd=distArr[i];if(dd<d0||dd>d1)continue;var v=dataArr[i];if(v==null||isNaN(v))continue;if(v<mn)mn=v;if(v>mx)mx=v;}}
+  row.series.forEach(function(s){scan(distP,s.data);if(TEL.compare)scan(distC,s.cmp(TEL.compare.lap.channels));});
   if(!isFinite(mn)){mn=0;mx=1;}
   if(row.sym){var a=Math.max(Math.abs(mn),Math.abs(mx))||1;return[-a,a];}
   if(mn===mx){mn-=1;mx+=1;}
@@ -9835,61 +9865,116 @@ var TEL_ROWH=130, TEL_PAD=46, TEL_TOP=8;  // row height, left gutter, top inset
 
 function renderTelemetry(){
   var b=document.getElementById('telBody');if(!b)return;
-  var m=TEL.data.meta||{};
+  var meta=TEL.session.meta||{}, laps=TEL.session.laps;
+  var lapOpts='';
+  for(var i=0;i<laps.length;i++){var L=laps[i];var t=(L.complete&&L.lapTime)?L.lapTime:'—';lapOpts+='<option value="'+i+'"'+(i===TEL.lapIdx?' selected':'')+'>Lap '+repEsc(String(L.lap))+' — '+repEsc(t)+(i===TEL._fastIdx?'  (fastest)':'')+'</option>';}
+  var cmpOpts='<option value="">Compare…</option>';
+  for(var j=0;j<laps.length;j++){if(j===TEL.lapIdx)continue;var CL=laps[j];cmpOpts+='<option value="'+j+'">vs Lap '+repEsc(String(CL.lap))+(CL.lapTime?' — '+repEsc(CL.lapTime):'')+'</option>';}
+  cmpOpts+='<option value="file">Load a file…</option>';
+  var ctrls=''
+    +'<select class="tel-lap" id="telLapPick" onchange="telLapPick(this.value)">'+lapOpts+'</select>'
+    +'<select class="tel-lap" id="telCmpPick" onchange="telComparePick(this.value)">'+cmpOpts+'</select>'
+    +(TEL.compare?'<span class="tel-reload" onclick="telClearCompare()">clear compare</span>':'')
+    +(TEL.view?'<span class="tel-reload" onclick="telResetZoom()">reset zoom</span>':'')
+    +'<span class="tel-reload" onclick="telReset()">Load another file</span>';
+  var banner=TEL.compare
+    ? 'Comparing: <b style="color:#D4BFFF">solid</b> = Lap '+repEsc(String(curLap().lap))+', <b style="color:#9a9aa8">dashed</b> = '+repEsc(TEL.compare.label)+'.  Drag across to zoom; double-click to reset.'
+    : 'Drag across the graph to zoom into a corner; double-click to reset.';
   b.innerHTML='<div class="tel-head"><div class="tel-meta">'
-    +'<b>'+repEsc(m.car||'?')+'</b> · '+repEsc(m.track||'?')+' · '+repEsc(m.driver||'?')+'</div>'
-    +'<div style="display:flex;align-items:center;gap:10px;">'
-      +'<select class="tel-lap" id="telLapPick"><option value="0">Lap '+repEsc(String(m.lap||'?'))+' — '+repEsc(m.lapTime||'?')+(m.fastest?'  (fastest)':'')+'</option></select>'
-      +'<span class="tel-reload" onclick="telReset()">Load another file</span>'
-    +'</div></div>'
+    +'<b>'+repEsc(meta.car||'?')+'</b> · '+repEsc(meta.track||'?')+' · '+repEsc(meta.driver||'?')+'</div>'
+    +'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'+ctrls+'</div></div>'
+    +'<div class="tel-banner">'+banner+'</div>'
     +'<div id="telTogRow" class="tel-toggles"></div>'
-    +'<div class="tel-plot" id="telPlot"><canvas id="telBase"></canvas><canvas id="telCursor" class="tel-cursor"></canvas></div>';
+    +'<div class="tel-plot" id="telPlot"><canvas id="telBase"></canvas><canvas id="telCursor" class="tel-cursor"></canvas></div>'
+    +'<input type="file" id="telCmpFile" accept=".json" style="display:none" onchange="telCmpFileChosen(this.files[0])">';
   telRenderToggles();
   telDraw();
   var cur=document.getElementById('telCursor');
-  cur.addEventListener('mousemove',function(e){var r=cur.getBoundingClientRect();telDrawCursor((e.clientX-r.left)*(TEL._w/r.width));});
-  cur.addEventListener('mouseleave',function(){var c=cur.getContext('2d');c.clearRect(0,0,TEL._w,TEL._h);});
+  cur.addEventListener('mousedown',function(e){var r=cur.getBoundingClientRect();var px=(e.clientX-r.left)*(TEL._w/r.width);TEL._drag={x0:px,x1:px};});
+  cur.addEventListener('mousemove',function(e){var r=cur.getBoundingClientRect();var px=(e.clientX-r.left)*(TEL._w/r.width);if(TEL._drag){TEL._drag.x1=px;telDrawSelection();}else{telDrawCursor(px);}});
+  cur.addEventListener('mouseleave',function(){if(TEL._drag)return;var c=cur.getContext('2d');c.clearRect(0,0,TEL._w,TEL._h);});
+  cur.addEventListener('dblclick',function(){TEL.view=null;renderTelemetry();});
 }
-function telReset(){TEL.data=null;renderTelemetryShell();}
+function telReset(){TEL.session=null;renderTelemetryShell();}
+function telLapPick(v){TEL.lapIdx=+v;TEL.view=null;renderTelemetry();}
+function telResetZoom(){TEL.view=null;renderTelemetry();}
+function telComparePick(v){
+  if(v===''){return;}
+  if(v==='file'){var f=document.getElementById('telCmpFile');if(f)f.click();var sel=document.getElementById('telCmpPick');if(sel)sel.value='';return;}
+  TEL.compare={label:'Lap '+TEL.session.laps[+v].lap,lap:TEL.session.laps[+v]};
+  renderTelemetry();
+}
+function telClearCompare(){TEL.compare=null;renderTelemetry();}
+function telCmpFileChosen(file){
+  if(!file)return;
+  var r=new FileReader();
+  r.onload=function(ev){
+    var o;try{o=JSON.parse(ev.target.result);}catch(_){return alert('Compare file is not valid JSON.');}
+    var vd=validateTelemetry(o);if(!vd.ok)return alert('Compare file: '+vd.reason);
+    var sess=telNormalize(o),fi=fastestLapIdx(sess.laps),L=sess.laps[fi];
+    TEL.compare={label:(sess.meta.driver||'file')+' Lap '+L.lap,lap:L};
+    renderTelemetry();
+  };
+  r.readAsText(file);
+}
+function telDrawSelection(){
+  var cur=document.getElementById('telCursor');if(!cur||!TEL._drag)return;
+  var ctx=cur.getContext('2d');ctx.clearRect(0,0,TEL._w,TEL._h);
+  var x0=Math.min(TEL._drag.x0,TEL._drag.x1),x1=Math.max(TEL._drag.x0,TEL._drag.x1);
+  ctx.fillStyle='rgba(167,139,250,0.15)';ctx.fillRect(x0,0,x1-x0,TEL._h);
+  ctx.strokeStyle='rgba(167,139,250,0.6)';ctx.lineWidth=1;ctx.strokeRect(x0,0,x1-x0,TEL._h);
+}
 
 function telDraw(){
   var rows=telBuildRows();
-  var plot=document.getElementById('telPlot');
+  var plot=document.getElementById('telPlot');if(!plot)return;
   var w=plot.clientWidth||900, h=rows.length*TEL_ROWH;
   var dpr=window.devicePixelRatio||1;
   ['telBase','telCursor'].forEach(function(id){var cv=document.getElementById(id);cv.width=w*dpr;cv.height=h*dpr;cv.style.height=h+'px';cv.getContext('2d').setTransform(dpr,0,0,dpr,0,0);});
-  TEL._rows=rows;TEL._w=w;TEL._h=h;                       // remember for the cursor
+  TEL._rows=rows;TEL._w=w;TEL._h=h;
+  var vr=telViewRange(),d0=vr[0],d1=vr[1],plotW=w-TEL_PAD-8;
+  TEL._d0=d0;TEL._d1=d1;TEL._plotW=plotW;
   var ctx=document.getElementById('telBase').getContext('2d');
   ctx.clearRect(0,0,w,h);
-  var n=TEL.data.axis.dist.length, plotW=w-TEL_PAD-8;
+  var distP=curLap().axis.dist;
+  var distC=TEL.compare?TEL.compare.lap.axis.dist:null;
   rows.forEach(function(row,ri){
     var y0=ri*TEL_ROWH+TEL_TOP, rh=TEL_ROWH-TEL_TOP*2;
-    var rng=telRange(row);
+    var rng=rowRange(row,distP,distC,d0,d1);
     ctx.strokeStyle='#2a2a35';ctx.lineWidth=1;
     ctx.beginPath();ctx.moveTo(TEL_PAD,y0+rh);ctx.lineTo(w-8,y0+rh);ctx.stroke();
     if(ri>0){ctx.beginPath();ctx.moveTo(TEL_PAD,y0-TEL_TOP);ctx.lineTo(w-8,y0-TEL_TOP);ctx.stroke();}
     ctx.fillStyle='#7a7a8c';ctx.font='11px Barlow';ctx.textAlign='left';
     ctx.fillText(row.label,TEL_PAD+4,y0+10);
-    row.series.forEach(function(s){
-      ctx.strokeStyle=s.color;ctx.lineWidth=1.5;ctx.beginPath();
-      var prevY=0,started=false,len=Math.min(n,s.data.length);
-      for(var i=0;i<len;i++){
-        var dv=s.data[i];if(dv==null||isNaN(dv))continue;   // skip gaps / misaligned channels
-        var x=TEL_PAD+(i/(n-1))*plotW;
-        var yy=y0+rh-((dv-rng[0])/(rng[1]-rng[0]))*rh;
-        if(!started){ctx.moveTo(x,yy);started=true;}
-        else if(s.step){ctx.lineTo(x,prevY);ctx.lineTo(x,yy);}
-        else ctx.lineTo(x,yy);
-        prevY=yy;
-      }
-      ctx.stroke();
-    });
+    if(TEL.compare){
+      ctx.setLineDash([4,3]);
+      row.series.forEach(function(s){var cd=s.cmp(TEL.compare.lap.channels);if(cd)telTrace(ctx,distC,cd,d0,d1,plotW,y0,rh,rng,s.color,s.step,0.8);});
+      ctx.setLineDash([]);
+    }
+    row.series.forEach(function(s){telTrace(ctx,distP,s.data,d0,d1,plotW,y0,rh,rng,s.color,s.step,1);});
   });
+}
+function telTrace(ctx,distArr,dataArr,d0,d1,plotW,y0,rh,rng,color,step,alpha){
+  if(!distArr||!dataArr)return;
+  var span=(d1-d0)||1, vspan=(rng[1]-rng[0])||1;
+  ctx.globalAlpha=alpha;ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.beginPath();
+  var len=Math.min(distArr.length,dataArr.length),prevY=0,started=false;
+  for(var i=0;i<len;i++){
+    var d=distArr[i];if(d<d0||d>d1)continue;
+    var v=dataArr[i];if(v==null||isNaN(v))continue;
+    var x=TEL_PAD+(d-d0)/span*plotW;
+    var yy=y0+rh-((v-rng[0])/vspan)*rh;
+    if(!started){ctx.moveTo(x,yy);started=true;}
+    else if(step){ctx.lineTo(x,prevY);ctx.lineTo(x,yy);}
+    else ctx.lineTo(x,yy);
+    prevY=yy;
+  }
+  ctx.stroke();ctx.globalAlpha=1;
 }
 
 function telRenderToggles(){
   var r=document.getElementById('telTogRow');if(!r)return;
-  var ch=TEL.data.channels||{};
+  var ch=curLap().channels||{};
   var defs=[['gforce','G-Force',(ch.latG||ch.longG)],
             ['load','Tyre Load',!!ch.tyreLoad],
             ['temps','Tyre Temps',!!ch.tyreTemp]];
@@ -9903,34 +9988,32 @@ function telToggle(key){
   telDraw();                   // redraw base with the new row set
   var cur=document.getElementById('telCursor');if(cur)cur.getContext('2d').clearRect(0,0,TEL._w,TEL._h);
 }
-function telSampleAtX(px){
-  var n=TEL.data.axis.dist.length, plotW=TEL._w-TEL_PAD-8;
-  var f=Math.max(0,Math.min(1,(px-TEL_PAD)/plotW));
-  return Math.round(f*(n-1));
-}
 function telFmtVal(name,v){
   if(name==='throttle'||name==='brake')return Math.round(v*100)+'%';
   if(name==='gear')return 'G'+Math.round(v);
   if(name==='speed')return Math.round(v)+' kph';
+  if(name==='steering')return Math.round(v)+'°';
   if(name==='latG'||name==='longG')return v.toFixed(2)+'g';
-  return Math.round(v)+'';                                 // tyre load/temp + fallback
+  return Math.round(v)+'';                                 // tyre temp + fallback
 }
 function telDrawCursor(px){
   var cur=document.getElementById('telCursor');if(!cur||!TEL._rows)return;
   var ctx=cur.getContext('2d');ctx.clearRect(0,0,TEL._w,TEL._h);
-  var i=telSampleAtX(px), plotW=TEL._w-TEL_PAD-8;
-  var x=TEL_PAD+(i/(TEL.data.axis.dist.length-1))*plotW;
+  var d=telDistForX(px);
+  var span=(TEL._d1-TEL._d0)||1, x=TEL_PAD+(d-TEL._d0)/span*TEL._plotW;
+  var distP=curLap().axis.dist, ip=telNearest(distP,d);
+  var distC=TEL.compare?TEL.compare.lap.axis.dist:null, ic=distC?telNearest(distC,d):-1;
   ctx.strokeStyle='rgba(212,191,255,0.55)';ctx.lineWidth=1;
   ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,TEL._h);ctx.stroke();
   ctx.fillStyle='#D4BFFF';ctx.font='11px Barlow';ctx.textAlign=x>TEL._w-90?'right':'left';
-  ctx.fillText(Math.round(TEL.data.axis.dist[i])+' m',x+(x>TEL._w-90?-4:4),11);
+  ctx.fillText(Math.round(d)+' m',x+(x>TEL._w-90?-4:4),11);
   TEL._rows.forEach(function(row,ri){
     var y0=ri*TEL_ROWH+TEL_TOP, yy=y0+14;
-    ctx.textAlign='right';
     row.series.forEach(function(s){
-      var dv=s.data[i];
-      ctx.fillStyle=s.color;
-      ctx.fillText((dv==null||isNaN(dv))?'–':telFmtVal(s.name,dv),TEL._w-10,yy);
+      var pv=s.data[ip];
+      ctx.textAlign='right';ctx.fillStyle=s.color;
+      ctx.fillText((pv==null||isNaN(pv))?'–':telFmtVal(s.name,pv),TEL._w-10,yy);
+      if(TEL.compare){var cd=s.cmp(TEL.compare.lap.channels),cv=cd?cd[ic]:null;ctx.fillStyle='#9a9aa8';ctx.fillText((cv==null||isNaN(cv))?'–':telFmtVal(s.name,cv),TEL._w-66,yy);}
       yy+=13;
     });
   });
