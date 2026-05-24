@@ -253,7 +253,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
   <div class="nav-item active" id="navHome" onclick="showView('welcome')">Home</div>
   <div class="nav-item" id="navSetup" onclick="showView('setup')">Setup</div>
   <div class="nav-item" id="navReports" onclick="showView('reports')">Weekly Reports</div>
-  <div class="nav-item disabled" id="navTelemetry">Telemetry <span class="nav-soon">soon</span></div>
+  <div class="nav-item" id="navTelemetry" onclick="showView('telemetry')">Telemetry</div>
 </nav>
 <div id="welcomeView" style="display:none;padding:3.5rem 2rem;max-width:720px;margin:0 auto;text-align:center;">
   <div class="welcome-logo">PRIMUS <em>/</em> SYSTEMS</div>
@@ -457,6 +457,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
   </div>
 </div>
 <div id="reportsView" style="display:none;padding:1.75rem 2rem;max-width:920px;margin:0 auto;"></div>
+<div id="telemetryView" style="display:none;padding:1.75rem 2rem;max-width:1000px;margin:0 auto;"></div>
 <script>
 var issueList=[];
 var issueIdCounter=0;
@@ -546,16 +547,18 @@ function goStep(n){
 
 // ── WEEKLY REPORTS VIEW ─────────────────────────────────────────────────────
 function showView(v){
-  var isSetup=(v==='setup'),isReports=(v==='reports'),isWelcome=(v==='welcome');
+  var isSetup=(v==='setup'),isReports=(v==='reports'),isWelcome=(v==='welcome'),isTel=(v==='telemetry');
   var steps=document.querySelector('.steps');if(steps)steps.style.display=isSetup?'':'none';
   var panels=document.querySelectorAll('.panel');
   for(var i=0;i<panels.length;i++)panels[i].style.display=isSetup?'':'none';
   var wv=document.getElementById('welcomeView');if(wv)wv.style.display=isWelcome?'block':'none';
   var rv=document.getElementById('reportsView');if(rv)rv.style.display=isReports?'block':'none';
-  var navMap={welcome:'navHome',setup:'navSetup',reports:'navReports'};
-  ['navHome','navSetup','navReports'].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.toggle('active',navMap[v]===id);});
+  var tv=document.getElementById('telemetryView');if(tv)tv.style.display=isTel?'block':'none';
+  var navMap={welcome:'navHome',setup:'navSetup',reports:'navReports',telemetry:'navTelemetry'};
+  ['navHome','navSetup','navReports','navTelemetry'].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.toggle('active',navMap[v]===id);});
   closeMenu();
   if(isReports)initReports();
+  if(isTel)initTelemetry();
   window.scrollTo(0,0);
 }
 function toggleMenu(){var d=document.getElementById('navDrawer');if(d.classList.contains('open'))closeMenu();else openMenu();}
@@ -9677,6 +9680,15 @@ function generate(){
   }
 
   goStep(4);
+}
+
+/* ===== Telemetry viewer ===== */
+function initTelemetry(){
+  var host=document.getElementById('telemetryView');
+  if(host.dataset.init)return;            // build the shell once
+  host.dataset.init='1';
+  host.innerHTML='<div class="ptitle">Telemetry</div>'
+    +'<div class="psub">Drop a lap telemetry file to see its traces.</div>';
 }
 
 // Show the welcome landing page on first load.
