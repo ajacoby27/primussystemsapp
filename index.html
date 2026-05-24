@@ -64,6 +64,8 @@ body{background-color:#0f0f14;background-image:linear-gradient(45deg,#13131a 25%
 .tel-clr{display:inline-flex;align-items:center;}
 .tel-clr input[type=color]{width:26px;height:22px;border:1px solid var(--b2);border-radius:4px;background:var(--s2);cursor:pointer;padding:1px;}
 .tel-map-wrap{position:relative;background:var(--s1);border:1px solid var(--b1);border-radius:4px;margin:8px 0;max-width:560px;}
+.tel-map-wrap.tel-map-big{max-width:1100px;}
+.tel-map-wrap.tel-map-big .tel-cursor{cursor:crosshair;}
 .tel-map-wrap canvas{display:block;width:100%;}
 .tel-map-wrap .tel-cursor{position:absolute;left:0;top:0;}
 .tel-slider-wrap{margin:7px 0 2px;padding:0 8px 0 46px;}
@@ -9710,12 +9712,15 @@ function generate(){
 }
 
 /* ===== Telemetry viewer ===== */
-var TEL={session:null,lapIdx:0,toggles:{gear:true,steering:true,delta:true,map:false,rpm:false,gforce:false,load:false,temps:false,tyreSplit:true},view:null,compare:null,_drag:null,_fastIdx:0,colA:'#A78BFA',colB:'#ffd24a'};
+var TEL={session:null,lapIdx:0,toggles:{gear:true,steering:true,delta:true,rpm:false,gforce:false,load:false,temps:false,tyreSplit:true},view:null,compare:null,_drag:null,_fastIdx:0,colA:'#A78BFA',colB:'#ffd24a',mapPage:false,mapZoom:{z:1,px:0,py:0},_mapDrag:null};
 var TEL_DASH=[[],[5,3],[2,3],[7,2,2,2]];   // per-series dash patterns in compare mode
 window.addEventListener('resize',function(){
-  if(TEL.session&&document.getElementById('telemetryView').style.display!=='none'&&document.getElementById('telPlot')){telDraw();}
+  if(!TEL.session||document.getElementById('telemetryView').style.display==='none')return;
+  if(TEL.mapPage){telDrawMap();telDrawTB();}
+  else if(document.getElementById('telPlot')){telDraw();}
 });
 window.addEventListener('mouseup',function(){
+  if(TEL._mapDrag){TEL._mapDrag=null;return;}
   if(!TEL._drag)return;
   var dx=Math.abs(TEL._drag.x1-TEL._drag.x0);
   if(dx>5){var da=telDistForX(TEL._drag.x0),db=telDistForX(TEL._drag.x1);TEL.view={d0:Math.min(da,db),d1:Math.max(da,db)};TEL._drag=null;telDraw();}
@@ -9956,6 +9961,7 @@ var TEL_ROWH=130, TEL_PAD=46, TEL_TOP=8;  // row height, left gutter, top inset
 
 function renderTelemetry(){
   var b=document.getElementById('telBody');if(!b)return;
+  if(TEL.mapPage){renderMapPage(b);return;}
   var meta=TEL.session.meta||{}, laps=TEL.session.laps;
   var lapOpts='';
   for(var i=0;i<laps.length;i++){var L=laps[i];var t=(L.complete&&L.lapTime)?L.lapTime:'—';lapOpts+='<option value="'+i+'"'+(i===TEL.lapIdx?' selected':'')+'>Lap '+repEsc(String(L.lap))+' — '+repEsc(t)+(i===TEL._fastIdx?'  (fastest)':'')+'</option>';}
@@ -9972,6 +9978,7 @@ function renderTelemetry(){
     +(TEL.compare?'<span class="tel-reload" onclick="telClearCompare()">clear compare</span>':'')
     +'<span class="tel-reload" onclick="telZoomOut()">zoom out</span>'
     +'<span class="tel-reload" onclick="telResetZoom()">reset zoom</span>'
+    +((telHas(curLap().channels.lat)&&telHas(curLap().channels.lon))?'<span class="tel-reload" onclick="telOpenMap()">Track map &#9656;</span>':'')
     +'<span class="tel-reload" onclick="telReset()">Load another file</span>';
   var thisLap='Lap '+curLap().lap+(curLap().lapTime?' ('+curLap().lapTime+')':'');
   var banner=TEL.compare
@@ -9982,14 +9989,12 @@ function renderTelemetry(){
     +'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'+ctrls+'</div></div>'
     +'<div class="tel-banner">'+banner+'</div>'
     +'<div id="telTogRow" class="tel-toggles"></div>'
-    +'<div id="telMapWrap" class="tel-map-wrap" style="display:none;"></div>'
     +'<div id="telSliderWrap" class="tel-slider-wrap" style="display:none;"><input type="range" id="telSlider" oninput="telSlide(this.value)"></div>'
     +'<div class="tel-plot" id="telPlot"><canvas id="telBase"></canvas><canvas id="telCursor" class="tel-cursor"></canvas></div>'
     +'<div id="telTyreBox"></div>'
     +'<input type="file" id="telCmpFile" accept=".json" style="display:none" onchange="telCmpFileChosen(this.files[0])">';
   telRenderToggles();
   telDraw();
-  telDrawMap();
   var cur=document.getElementById('telCursor');
   cur.addEventListener('mousedown',function(e){var r=cur.getBoundingClientRect();var px=(e.clientX-r.left)*(TEL._w/r.width);TEL._drag={x0:px,x1:px};});
   cur.addEventListener('mousemove',function(e){var r=cur.getBoundingClientRect();var px=(e.clientX-r.left)*(TEL._w/r.width);if(TEL._drag){TEL._drag.x1=px;telDrawSelection();}else{telDrawCursor(px);}});
@@ -10126,47 +10131,119 @@ function telProject(lap){
   lap.__xy={x:x,y:y,minX:minX,maxX:maxX,minY:minY,maxY:maxY};
   return lap.__xy;
 }
-function telSpeedColor(v,vmin,vmax){var t=(vmax>vmin)?(v-vmin)/(vmax-vmin):0.5;if(t<0)t=0;if(t>1)t=1;return 'hsl('+Math.round(120*t)+',72%,48%)';}
+function telMapScreen(x,y){var m=TEL._map,z=TEL.mapZoom;var bx=x*m.scale+m.offX,by=m.H-(y*m.scale+m.offY);return [bx*z.z+z.px,by*z.z+z.py];}
+function telInputColor(thr,brk){if(brk!=null&&brk>0.05)return 'hsl(0,76%,53%)';if(thr!=null&&thr>0.5)return 'hsl(120,60%,45%)';return '#6b6b7c';}
 function telDrawMap(){
-  var wrap=document.getElementById('telMapWrap');if(!wrap)return;
-  if(!TEL.toggles.map){wrap.style.display='none';return;}
-  wrap.style.display='';
+  var base=document.getElementById('telMapBase'),wrap=document.getElementById('telMapWrap');if(!base||!wrap)return;
   var P=telProject(curLap());
-  if(!P){wrap.innerHTML='<div class="tel-tyre-h" style="padding:10px;">No GPS data in this lap.</div>';return;}
-  if(!document.getElementById('telMapBase'))wrap.innerHTML='<canvas id="telMapBase"></canvas><canvas id="telMapCursor" class="tel-cursor"></canvas>';
+  if(!P){base.width=wrap.clientWidth||400;base.height=80;var c0=base.getContext('2d');c0.setTransform(1,0,0,1,0,0);c0.clearRect(0,0,base.width,80);c0.fillStyle='#7a7a8c';c0.font='13px Barlow';c0.fillText('No GPS data in this lap.',16,42);return;}
   var C=TEL.compare?telProject(TEL.compare.lap):null;
-  var W=wrap.clientWidth||560,H=300,dpr=window.devicePixelRatio||1;
-  ['telMapBase','telMapCursor'].forEach(function(id){var cv=document.getElementById(id);cv.width=W*dpr;cv.height=H*dpr;cv.style.height=H+'px';cv.getContext('2d').setTransform(dpr,0,0,dpr,0,0);});
+  var W=wrap.clientWidth||700,H=Math.max(360,Math.round((window.innerHeight||800)*0.5)),dpr=window.devicePixelRatio||1;
+  ['telMapBase','telMapCursor'].forEach(function(id){var cv=document.getElementById(id);if(!cv)return;cv.width=W*dpr;cv.height=H*dpr;cv.style.height=H+'px';cv.getContext('2d').setTransform(dpr,0,0,dpr,0,0);});
   var minX=P.minX,maxX=P.maxX,minY=P.minY,maxY=P.maxY;
   if(C){minX=Math.min(minX,C.minX);maxX=Math.max(maxX,C.maxX);minY=Math.min(minY,C.minY);maxY=Math.max(maxY,C.maxY);}
-  var pad=16,availW=W-2*pad,availH=H-2*pad,spanX=(maxX-minX)||1,spanY=(maxY-minY)||1;
+  var pad=24,availW=W-2*pad,availH=H-2*pad,spanX=(maxX-minX)||1,spanY=(maxY-minY)||1;
   var scale=Math.min(availW/spanX,availH/spanY);
   var offX=pad+(availW-spanX*scale)/2-minX*scale,offY=pad+(availH-spanY*scale)/2-minY*scale;
   TEL._map={scale:scale,offX:offX,offY:offY,H:H,W:W};
-  var ctx=document.getElementById('telMapBase').getContext('2d');
-  ctx.clearRect(0,0,W,H);
-  function sx(x){return x*scale+offX;}function sy(y){return H-(y*scale+offY);}
+  var ctx=base.getContext('2d');ctx.clearRect(0,0,W,H);
   if(C){
-    telMapLine(ctx,C,function(){return TEL.colB;},sx,sy,2);
-    telMapLine(ctx,P,function(){return TEL.colA;},sx,sy,2.5);
+    telMapSolid(ctx,TEL.compare.lap.__xy,TEL.colB,2);
+    telMapSolid(ctx,P,TEL.colA,2.5);
+    telMapBrakeMarkers(ctx,TEL.compare.lap,TEL.colB);
+    telMapBrakeMarkers(ctx,curLap(),TEL.colA);
   }else{
-    var sp=curLap().channels.speed,vmin=Infinity,vmax=-Infinity;
-    if(telHas(sp)){for(var i=0;i<sp.length;i++){if(sp[i]<vmin)vmin=sp[i];if(sp[i]>vmax)vmax=sp[i];}}
-    telMapLine(ctx,P,function(i){return telHas(sp)?telSpeedColor(sp[i],vmin,vmax):'#A78BFA';},sx,sy,2.5);
+    var thr=curLap().channels.throttle,brk=curLap().channels.brake;
+    ctx.lineWidth=3;ctx.lineJoin='round';ctx.lineCap='round';
+    for(var i=1;i<P.x.length;i++){ctx.strokeStyle=telInputColor(thr?thr[i]:null,brk?brk[i]:null);var a=telMapScreen(P.x[i-1],P.y[i-1]),b2=telMapScreen(P.x[i],P.y[i]);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b2[0],b2[1]);ctx.stroke();}
   }
 }
-function telMapLine(ctx,XY,colFn,sx,sy,width){
-  ctx.lineWidth=width;ctx.lineJoin='round';ctx.lineCap='round';
-  for(var i=1;i<XY.x.length;i++){
-    ctx.strokeStyle=colFn(i);ctx.beginPath();ctx.moveTo(sx(XY.x[i-1]),sy(XY.y[i-1]));ctx.lineTo(sx(XY.x[i]),sy(XY.y[i]));ctx.stroke();
-  }
-}
+function telMapSolid(ctx,XY,col,w){if(!XY)return;ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineJoin='round';ctx.lineCap='round';ctx.beginPath();for(var i=0;i<XY.x.length;i++){var s=telMapScreen(XY.x[i],XY.y[i]);if(i===0)ctx.moveTo(s[0],s[1]);else ctx.lineTo(s[0],s[1]);}ctx.stroke();}
+function telMapBrakeMarkers(ctx,lap,col){var XY=lap.__xy,b=lap.channels.brake;if(!XY||!telHas(b))return;var on=false;for(var i=0;i<b.length;i++){var v=b[i]>0.12;if(v&&!on){var s=telMapScreen(XY.x[i],XY.y[i]);ctx.beginPath();ctx.arc(s[0],s[1],4.5,0,6.283);ctx.fillStyle=col;ctx.fill();ctx.strokeStyle='#0b0e16';ctx.lineWidth=1.5;ctx.stroke();}on=v;}}
 function telMapDot(ip,ic){
   var cv=document.getElementById('telMapCursor');if(!cv||!TEL._map)return;
   var ctx=cv.getContext('2d');ctx.clearRect(0,0,TEL._map.W,TEL._map.H);
-  function dot(XY,i,col){if(!XY||i==null||i<0||i>=XY.x.length)return;var x=XY.x[i]*TEL._map.scale+TEL._map.offX,y=TEL._map.H-(XY.y[i]*TEL._map.scale+TEL._map.offY);ctx.beginPath();ctx.arc(x,y,5,0,6.283);ctx.fillStyle=col;ctx.fill();ctx.strokeStyle='#0b0e16';ctx.lineWidth=1.5;ctx.stroke();}
-  if(TEL.compare){dot(TEL.compare.lap.__xy,ic,TEL.colB);dot(curLap().__xy,ip,TEL.colA);}
-  else dot(curLap().__xy,ip,'#ffffff');
+  function dot(lap,i,col){if(!lap||!lap.__xy||i==null||i<0||i>=lap.__xy.x.length)return;var s=telMapScreen(lap.__xy.x[i],lap.__xy.y[i]);ctx.beginPath();ctx.arc(s[0],s[1],6,0,6.283);ctx.fillStyle=col;ctx.fill();ctx.strokeStyle='#0b0e16';ctx.lineWidth=2;ctx.stroke();}
+  if(TEL.compare){dot(TEL.compare.lap,ic,TEL.colB);dot(curLap(),ip,TEL.colA);}else dot(curLap(),ip,'#ffffff');
+}
+function telMapNearestIdx(mx,my){var XY=curLap().__xy;if(!XY)return 0;var best=0,bd=Infinity;for(var i=0;i<XY.x.length;i++){var s=telMapScreen(XY.x[i],XY.y[i]);var dx=s[0]-mx,dy=s[1]-my,dd=dx*dx+dy*dy;if(dd<bd){bd=dd;best=i;}}return best;}
+function telMapWheel(e){e.preventDefault();var mc=document.getElementById('telMapCursor');if(!mc||!TEL._map)return;var r=mc.getBoundingClientRect();var mx=(e.clientX-r.left)*(TEL._map.W/r.width),my=(e.clientY-r.top)*(TEL._map.H/r.height);var z=TEL.mapZoom,factor=(e.deltaY<0)?1.2:1/1.2,nz=z.z*factor;if(nz<=1){TEL.mapZoom={z:1,px:0,py:0};telDrawMap();return;}if(nz>40){factor=40/z.z;nz=40;}TEL.mapZoom={z:nz,px:mx-(mx-z.px)*factor,py:my-(my-z.py)*factor};telDrawMap();}
+function telMapMove(e){var mc=document.getElementById('telMapCursor');if(!mc||!TEL._map)return;var r=mc.getBoundingClientRect(),fx=TEL._map.W/r.width,fy=TEL._map.H/r.height;
+  if(TEL._mapDrag){TEL.mapZoom.px=TEL._mapDrag.px+(e.clientX-TEL._mapDrag.x)*fx;TEL.mapZoom.py=TEL._mapDrag.py+(e.clientY-TEL._mapDrag.y)*fy;telDrawMap();return;}
+  telSyncCursor(curLap().axis.dist[telMapNearestIdx((e.clientX-r.left)*fx,(e.clientY-r.top)*fy)]);
+}
+function telMapReset(){TEL.mapZoom={z:1,px:0,py:0};telDrawMap();}
+function telDrawTB(){
+  var base=document.getElementById('telTBBase');if(!base)return;
+  var ch=curLap().channels||{},series=[];
+  if(telHas(ch.throttle))series.push(mkS('throttle',TEL_COL.thr,ch.throttle));
+  if(telHas(ch.brake))series.push(mkS('brake',TEL_COL.brk,ch.brake));
+  var plot=document.getElementById('telTBPlot'),W=plot.clientWidth||700,H=150,dpr=window.devicePixelRatio||1;
+  ['telTBBase','telTBCursor'].forEach(function(id){var cv=document.getElementById(id);cv.width=W*dpr;cv.height=H*dpr;cv.style.height=H+'px';cv.getContext('2d').setTransform(dpr,0,0,dpr,0,0);});
+  var fr=telFullRange(),d0=fr[0],d1=fr[1],plotW=W-TEL_PAD-8;
+  TEL._tb={w:W,h:H,d0:d0,d1:d1,plotW:plotW,series:series};TEL._w=W;
+  var ctx=base.getContext('2d');ctx.clearRect(0,0,W,H);
+  var y0=TEL_TOP,rh=H-TEL_TOP*2,rng=[0,1];
+  ctx.strokeStyle='#2a2a35';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(TEL_PAD,y0+rh);ctx.lineTo(W-8,y0+rh);ctx.stroke();
+  ctx.fillStyle='#7a7a8c';ctx.font='11px Barlow';ctx.textAlign='left';ctx.fillText('Throttle / Brake (0–100%)',TEL_PAD+4,y0+10);
+  var distP=curLap().axis.dist,distC=TEL.compare?TEL.compare.lap.axis.dist:null;
+  if(TEL.compare){
+    series.forEach(function(s,si){var cd=s.cmp(TEL.compare.lap.channels);if(cd)telTrace(ctx,distC,cd,d0,d1,plotW,y0,rh,rng,TEL.colB,false,0.9,TEL_DASH[si%TEL_DASH.length]);});
+    series.forEach(function(s,si){telTrace(ctx,distP,s.data,d0,d1,plotW,y0,rh,rng,TEL.colA,false,1,TEL_DASH[si%TEL_DASH.length]);});
+  }else{
+    series.forEach(function(s){telTrace(ctx,distP,s.data,d0,d1,plotW,y0,rh,rng,s.color,false,1,null);});
+  }
+}
+function telTBDistForX(px){var f=(px-TEL_PAD)/(TEL._tb.plotW||1);if(f<0)f=0;if(f>1)f=1;return TEL._tb.d0+f*((TEL._tb.d1-TEL._tb.d0)||1);}
+function telTBDrawCursor(d){
+  var cv=document.getElementById('telTBCursor');if(!cv||!TEL._tb)return;var ctx=cv.getContext('2d');ctx.clearRect(0,0,TEL._tb.w,TEL._tb.h);
+  var tb=TEL._tb,span=(tb.d1-tb.d0)||1,x=TEL_PAD+(d-tb.d0)/span*tb.plotW;
+  ctx.strokeStyle='rgba(212,191,255,0.55)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,tb.h);ctx.stroke();
+  var distP=curLap().axis.dist,ip=telNearest(distP,d),distC=TEL.compare?TEL.compare.lap.axis.dist:null,ic=distC?telNearest(distC,d):-1;
+  ctx.font='11px Barlow';ctx.fillStyle='#D4BFFF';ctx.textAlign=x>tb.w-90?'right':'left';ctx.fillText(Math.round(d)+' m',x+(x>tb.w-90?-4:4),11);
+  var y0=TEL_TOP,rh=tb.h-TEL_TOP*2;
+  tb.series.forEach(function(s){
+    var pv=s.data[ip];if(pv!=null&&!isNaN(pv)){telCursorPoint(ctx,x,y0+rh-pv*rh,TEL.compare?TEL.colA:s.color,telShort(s.name)+' '+telFmtVal(s.name,pv));}
+    if(TEL.compare){var cd=s.cmp(TEL.compare.lap.channels),cv2=cd?cd[ic]:null;if(cv2!=null&&!isNaN(cv2)){telCursorPoint(ctx,x,y0+rh-cv2*rh,TEL.colB,telShort(s.name)+' '+telFmtVal(s.name,cv2));}}
+  });
+}
+function telSyncCursor(d){var distP=curLap().axis.dist,ip=telNearest(distP,d),distC=TEL.compare?TEL.compare.lap.axis.dist:null,ic=distC?telNearest(distC,d):-1;telMapDot(ip,ic);telTBDrawCursor(d);}
+function telOpenMap(){TEL.mapPage=true;TEL.mapZoom={z:1,px:0,py:0};renderTelemetry();}
+function telCloseMap(){TEL.mapPage=false;renderTelemetry();}
+function renderMapPage(b){
+  var meta=TEL.session.meta||{},laps=TEL.session.laps;
+  var lapOpts='';for(var i=0;i<laps.length;i++){var L=laps[i];var t=(L.complete&&L.lapTime)?L.lapTime:'—';lapOpts+='<option value="'+i+'"'+(i===TEL.lapIdx?' selected':'')+'>Lap '+repEsc(String(L.lap))+' — '+repEsc(t)+'</option>';}
+  if(TEL.session.optimal)lapOpts+='<option value="opt"'+(TEL.lapIdx==='opt'?' selected':'')+'>Optimal — '+repEsc(TEL.session.optimal.lapTime)+'</option>';
+  var cmpOpts='<option value="">Compare…</option>';
+  for(var j=0;j<laps.length;j++){if(j===TEL.lapIdx)continue;var CL=laps[j];cmpOpts+='<option value="'+j+'">vs Lap '+repEsc(String(CL.lap))+(CL.lapTime?' — '+repEsc(CL.lapTime):'')+'</option>';}
+  if(TEL.session.optimal&&TEL.lapIdx!=='opt')cmpOpts+='<option value="opt">vs Optimal</option>';
+  cmpOpts+='<option value="file">Load a file…</option>';
+  var ctrls=''
+    +'<select class="tel-lap" id="telLapPick" onchange="telLapPick(this.value)">'+lapOpts+'</select>'
+    +'<select class="tel-lap" id="telCmpPick" onchange="telComparePick(this.value)">'+cmpOpts+'</select>'
+    +(TEL.compare?'<label class="tel-clr" title="this lap colour"><input type="color" value="'+TEL.colA+'" oninput="telSetColor(\'a\',this.value)"></label>':'')
+    +(TEL.compare?'<label class="tel-clr" title="compare lap colour"><input type="color" value="'+TEL.colB+'" oninput="telSetColor(\'b\',this.value)"></label>':'')
+    +(TEL.compare?'<span class="tel-reload" onclick="telClearCompare()">clear compare</span>':'')
+    +'<span class="tel-reload" onclick="telMapReset()">reset map</span>'
+    +'<span class="tel-reload" onclick="telCloseMap()">&#9666; Back to traces</span>';
+  var legend=TEL.compare
+    ? 'Lines: <b style="color:'+TEL.colA+'">this lap</b> vs <b style="color:'+TEL.colB+'">'+repEsc(TEL.compare.label)+'</b>; dots mark where each starts braking. Scroll to zoom a corner, drag to pan.'
+    : 'Line colour: <b style="color:hsl(0,76%,55%)">braking</b> &middot; <b style="color:hsl(120,60%,48%)">throttle</b> &middot; <span style="color:#9a9aa8">coasting</span>. Scroll to zoom a corner, drag to pan.';
+  b.innerHTML='<div class="tel-head"><div class="tel-meta"><b>'+repEsc(meta.car||'?')+'</b> &middot; '+repEsc(meta.track||'?')+' &mdash; Track map</div>'
+    +'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'+ctrls+'</div></div>'
+    +'<div class="tel-banner">'+legend+'</div>'
+    +'<div id="telMapWrap" class="tel-map-wrap tel-map-big"><canvas id="telMapBase"></canvas><canvas id="telMapCursor" class="tel-cursor"></canvas></div>'
+    +'<div class="tel-plot" id="telTBPlot"><canvas id="telTBBase"></canvas><canvas id="telTBCursor" class="tel-cursor"></canvas></div>'
+    +'<input type="file" id="telCmpFile" accept=".json" style="display:none" onchange="telCmpFileChosen(this.files[0])">';
+  telDrawMap();telDrawTB();
+  var mc=document.getElementById('telMapCursor');
+  mc.addEventListener('wheel',telMapWheel,{passive:false});
+  mc.addEventListener('mousedown',function(e){TEL._mapDrag={x:e.clientX,y:e.clientY,px:TEL.mapZoom.px,py:TEL.mapZoom.py};});
+  mc.addEventListener('mousemove',telMapMove);
+  mc.addEventListener('mouseleave',function(){if(TEL._mapDrag)return;var c=mc.getContext('2d');if(TEL._map)c.clearRect(0,0,TEL._map.W,TEL._map.H);});
+  var tc=document.getElementById('telTBCursor');
+  tc.addEventListener('mousemove',function(e){var r=tc.getBoundingClientRect();telSyncCursor(telTBDistForX((e.clientX-r.left)*(TEL._tb.w/r.width)));});
+  tc.addEventListener('mouseleave',function(){var c=tc.getContext('2d');c.clearRect(0,0,TEL._tb.w,TEL._tb.h);var m=document.getElementById('telMapCursor');if(m&&TEL._map)m.getContext('2d').clearRect(0,0,TEL._map.W,TEL._map.H);});
 }
 function telTrace(ctx,distArr,dataArr,d0,d1,plotW,y0,rh,rng,color,step,alpha,dash){
   if(!distArr||!dataArr)return;
@@ -10194,8 +10271,7 @@ function telRenderToggles(){
             ['rpm','RPM',telHas(ch.rpm)],
             ['gforce','G-Force',(telHas(ch.latG)||telHas(ch.longG))],
             ['load','Tyre Load',!!ch.tyreLoad],
-            ['temps','Tyre Temps',!!ch.tyreTemp],
-            ['map','Track map',(telHas(ch.lat)&&telHas(ch.lon))]];
+            ['temps','Tyre Temps',!!ch.tyreTemp]];
   if(TEL.compare)defs.unshift(['delta','Delta',true]);
   var tyreActive=(TEL.toggles.temps&&ch.tyreTemp)||(TEL.toggles.load&&ch.tyreLoad);
   if(tyreActive)defs.push(['tyreSplit',(TEL.toggles.tyreSplit?'Tyres: 4 graphs':'Tyres: 1 graph'),true]);
@@ -10207,7 +10283,6 @@ function telToggle(key){
   TEL.toggles[key]=!TEL.toggles[key];
   telRenderToggles();          // refresh chip state
   telDraw();                   // redraw base with the new row set
-  telDrawMap();                // map appears/updates with its toggle
   var cur=document.getElementById('telCursor');if(cur)cur.getContext('2d').clearRect(0,0,TEL._w,TEL._h);
 }
 function telFmtVal(name,v){
