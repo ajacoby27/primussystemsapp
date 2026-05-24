@@ -9699,6 +9699,9 @@ function generate(){
 
 /* ===== Telemetry viewer ===== */
 var TEL={data:null,toggles:{gforce:false,load:false,temps:false}};
+window.addEventListener('resize',function(){
+  if(TEL.data&&document.getElementById('telemetryView').style.display!=='none'&&document.getElementById('telPlot')){telDraw();}
+});
 
 function fmtLapMs(ms){var m=Math.floor(ms/60000),s=((ms%60000)/1000);return m+':'+(s<10?'0':'')+s.toFixed(3);}
 
@@ -9833,8 +9836,11 @@ function renderTelemetry(){
   var b=document.getElementById('telBody');if(!b)return;
   var m=TEL.data.meta||{};
   b.innerHTML='<div class="tel-head"><div class="tel-meta">'
-    +'<b>'+repEsc(m.car||'?')+'</b> · '+repEsc(m.track||'?')+' · '+repEsc(m.driver||'?')
-    +' · Lap '+repEsc(String(m.lap||'?'))+' · '+repEsc(m.lapTime||'?')+'</div></div>'
+    +'<b>'+repEsc(m.car||'?')+'</b> · '+repEsc(m.track||'?')+' · '+repEsc(m.driver||'?')+'</div>'
+    +'<div style="display:flex;align-items:center;gap:10px;">'
+      +'<select class="tel-lap" id="telLapPick"><option value="0">Lap '+repEsc(String(m.lap||'?'))+' — '+repEsc(m.lapTime||'?')+(m.fastest?'  (fastest)':'')+'</option></select>'
+      +'<span class="tel-reload" onclick="telReset()">Load another file</span>'
+    +'</div></div>'
     +'<div id="telTogRow" class="tel-toggles"></div>'
     +'<div class="tel-plot" id="telPlot"><canvas id="telBase"></canvas><canvas id="telCursor" class="tel-cursor"></canvas></div>';
   telRenderToggles();
@@ -9843,6 +9849,7 @@ function renderTelemetry(){
   cur.addEventListener('mousemove',function(e){var r=cur.getBoundingClientRect();telDrawCursor((e.clientX-r.left)*(TEL._w/r.width));});
   cur.addEventListener('mouseleave',function(){var c=cur.getContext('2d');c.clearRect(0,0,cur.width,cur.height);});
 }
+function telReset(){TEL.data=null;renderTelemetryShell();}
 
 function telDraw(){
   var rows=telBuildRows();
