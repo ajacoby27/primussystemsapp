@@ -103,6 +103,12 @@ body{background-color:#0f0f14;background-image:linear-gradient(45deg,#13131a 25%
 .welcome-title{font-family:'Barlow Condensed',sans-serif;font-size:2.4rem;font-weight:700;margin:0 0 0.6rem;color:var(--txt);line-height:1.05;}
 .welcome-sub{color:var(--mut);font-size:1.02rem;margin:0 0 2rem;}
 .welcome-cta{color:var(--txt);font-size:1.05rem;display:flex;align-items:center;justify-content:center;gap:9px;flex-wrap:wrap;}
+.welcome-cards{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin:1.6rem 0 1.6rem;}
+.wcard{flex:1 1 210px;max-width:260px;background:var(--s1);border:1px solid var(--b1);border-radius:10px;padding:20px 18px;cursor:pointer;text-align:left;transition:border-color .15s,transform .1s,background .15s;}
+.wcard:hover{border-color:var(--acc);transform:translateY(-2px);background:rgba(167,139,250,0.05);}
+.wcard-ic{font-size:1.7rem;line-height:1;color:var(--acc2);margin-bottom:10px;}
+.wcard-t{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:1.28rem;color:var(--txt);letter-spacing:0.02em;}
+.wcard-d{font-size:0.85rem;color:var(--mut2);margin-top:5px;line-height:1.35;}
 .welcome-burger{display:inline-flex;flex-direction:column;justify-content:center;gap:3px;width:26px;height:26px;background:var(--s1);border:1px solid var(--acc);border-radius:3px;padding:0 6px;vertical-align:middle;}
 .welcome-burger span{display:block;height:2px;background:var(--acc);border-radius:2px;}
 .ttags{display:flex;gap:4px;}
@@ -293,12 +299,28 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
   <div class="nav-item" id="navReports" onclick="showView('reports')">Weekly Reports</div>
   <div class="nav-item" id="navTelemetry" onclick="showView('telemetry')">Telemetry</div>
 </nav>
-<div id="welcomeView" style="display:none;padding:3.5rem 2rem;max-width:720px;margin:0 auto;text-align:center;">
+<div id="welcomeView" style="display:none;padding:3.2rem 2rem;max-width:860px;margin:0 auto;text-align:center;">
   <div class="welcome-logo">PRIMUS <em>/</em> SYSTEMS</div>
   <h1 class="welcome-title">Welcome to Primus Systems</h1>
-  <p class="welcome-sub">Your iRacing setup engineer and weekly reports, all in one place.</p>
-  <div class="welcome-cta">Press the <span class="welcome-burger"><span></span><span></span><span></span></span> menu in the top-right to continue.</div>
-  <button class="btn btnp" onclick="openMenu()" style="margin-top:1.6rem;">Open Menu</button>
+  <p class="welcome-sub">Your iRacing setup engineer, telemetry analyzer and weekly reports, all in one place.</p>
+  <div class="welcome-cards">
+    <div class="wcard" onclick="showView('setup')">
+      <div class="wcard-ic">&#9881;</div>
+      <div class="wcard-t">Adjust Setup</div>
+      <div class="wcard-d">Enter your setup and get tuning recommendations</div>
+    </div>
+    <div class="wcard" id="wcardTel" onclick="welcomeTelemetry()">
+      <div class="wcard-ic">&#9678;</div>
+      <div class="wcard-t" id="wcardTelT">Analyze Telemetry</div>
+      <div class="wcard-d" id="wcardTelDesc">Load a lap and study your traces &amp; track map</div>
+    </div>
+    <div class="wcard" onclick="showView('reports')">
+      <div class="wcard-ic">&#9636;</div>
+      <div class="wcard-t">Weekly Reports</div>
+      <div class="wcard-d">Fastest laps of the week, by series</div>
+    </div>
+  </div>
+  <div class="welcome-cta" style="font-size:0.92rem;color:var(--mut2);">Or press the <span class="welcome-burger"><span></span><span></span><span></span></span> menu in the top-right any time.</div>
 </div>
 <div class="steps">
   <div class="step active" id="tab1" onclick="goStep(1)"><div class="snum">1</div><span>Track &amp; Car</span></div>
@@ -597,7 +619,25 @@ function showView(v){
   closeMenu();
   if(isReports)initReports();
   if(isTel)initTelemetry();
+  if(isWelcome)welcomeInit();
   window.scrollTo(0,0);
+}
+// On the welcome page, surface the latest session on the telemetry card.
+function welcomeInit(){
+  if(window.PRIMUS_LATEST){welcomeShowLatest();return;}
+  var old=document.getElementById('welLatestScript');if(old&&old.parentNode)old.parentNode.removeChild(old);
+  var s=document.createElement('script');s.id='welLatestScript';s.src='telemetry-latest.js?t='+Date.now();
+  s.onload=welcomeShowLatest;s.onerror=function(){};document.body.appendChild(s);
+}
+function welcomeShowLatest(){
+  var p=window.PRIMUS_LATEST;if(!p||!p.data)return;
+  var t=document.getElementById('wcardTelT'),d=document.getElementById('wcardTelDesc'),su=p.summary||{};
+  if(t)t.textContent='Analyze Last Session';
+  if(d)d.innerHTML='<b>'+repEsc(su.track||'?')+'</b> &middot; '+repEsc(su.car||'?')+' &middot; best <b>'+repEsc(su.fastest||'—')+'</b>';
+}
+function welcomeTelemetry(){
+  showView('telemetry');
+  if(window.PRIMUS_LATEST&&window.PRIMUS_LATEST.data)telLoad(window.PRIMUS_LATEST.data);
 }
 function toggleMenu(){var d=document.getElementById('navDrawer');if(d.classList.contains('open'))closeMenu();else openMenu();}
 function openMenu(){document.getElementById('navDrawer').classList.add('open');document.getElementById('navOverlay').classList.add('open');}
