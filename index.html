@@ -68,6 +68,26 @@ body{background-color:#0f0f14;background-image:linear-gradient(45deg,#13131a 25%
 .tel-clr input[type=color]{width:26px;height:22px;border:1px solid var(--b2);border-radius:4px;background:var(--s2);cursor:pointer;padding:1px;}
 .tel-map-wrap{position:relative;background:var(--s1);border:1px solid var(--b1);border-radius:4px;margin:8px 0;max-width:560px;}
 .tel-map-wrap.tel-map-big{max-width:1100px;}
+.tel-rep-head{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:8px 0 14px;}
+.tel-rep-card{background:var(--s1);border:1px solid var(--b1);border-radius:8px;padding:12px 14px;}
+.tel-rep-card .l{font-size:0.66rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--mut2);}
+.tel-rep-card .v{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:1.45rem;color:var(--txt);margin-top:2px;}
+.tel-rep-card .s{font-size:0.78rem;color:var(--mut2);margin-top:2px;}
+.tel-rep-pace{background:var(--s1);border:1px solid var(--b1);border-radius:8px;padding:10px 12px;margin-bottom:14px;}
+.tel-rep-pace canvas{display:block;width:100%;}
+.tel-rep-pace-trends{display:flex;gap:18px;flex-wrap:wrap;font-size:0.85rem;color:var(--txt);margin-top:8px;}
+.tel-rep-pace-trends b{color:var(--acc2);}
+.tel-rep-inputs{margin-bottom:14px;}
+.tel-rep-inputs .bar{display:flex;height:18px;border-radius:4px;overflow:hidden;border:1px solid var(--b1);}
+.tel-rep-inputs .bar span{display:block;color:#0b0e16;font-size:0.72rem;text-align:center;line-height:18px;font-weight:700;}
+.tel-rep-inputs .lg{display:flex;gap:14px;font-size:0.82rem;color:var(--mut2);margin-top:6px;}
+.tel-rep-table{background:var(--s1);border:1px solid var(--b1);border-radius:8px;overflow:hidden;}
+.tel-rep-table table{width:100%;border-collapse:collapse;font-size:0.86rem;}
+.tel-rep-table th,.tel-rep-table td{padding:6px 10px;text-align:left;border-bottom:1px solid var(--b1);}
+.tel-rep-table th{font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--mut2);background:var(--s2);}
+.tel-rep-table tr.fastest{background:rgba(167,139,250,0.07);}
+.tel-rep-table tr.partial td{color:var(--mut2);font-style:italic;}
+.tel-rep-fuelmiss{color:var(--mut2);font-size:0.82rem;margin-top:6px;font-style:italic;}
 .tel-map-wrap.tel-map-big .tel-cursor{cursor:crosshair;}
 .tel-mapbtn{display:inline-flex;align-items:center;gap:7px;background:var(--acc);color:#0b0e16;font-weight:700;font-size:0.9rem;padding:8px 16px;border-radius:6px;cursor:pointer;border:none;font-family:'Barlow',sans-serif;letter-spacing:0.02em;}
 .tel-mapbtn:hover{background:var(--acc2);}
@@ -9761,7 +9781,7 @@ function generate(){
 }
 
 /* ===== Telemetry viewer ===== */
-var TEL={session:null,lapIdx:0,toggles:{gear:true,steering:true,delta:true,rpm:false,gforce:false,load:false,temps:false,tyreSplit:true},view:null,compare:null,_drag:null,_fastIdx:0,colA:'#A78BFA',colB:'#ffd24a',mapPage:false,mapZoom:{z:1,px:0,py:0},_mapDrag:null};
+var TEL={session:null,lapIdx:0,toggles:{gear:true,steering:true,delta:true,rpm:false,gforce:false,load:false,temps:false,tyreSplit:true},view:null,compare:null,_drag:null,_fastIdx:0,colA:'#A78BFA',colB:'#ffd24a',mapPage:false,mapZoom:{z:1,px:0,py:0},_mapDrag:null,reportPage:false};
 var TEL_DASH=[[],[5,3],[2,3],[7,2,2,2]];   // per-series dash patterns in compare mode
 window.addEventListener('resize',function(){
   if(!TEL.session||document.getElementById('telemetryView').style.display==='none')return;
@@ -9881,7 +9901,7 @@ function loadSampleLap(){telLoad(makeSampleLap());}
 function makeSampleLap(){
   var N=600, lapLen=7004;                                  // ~Spa length, metres
   var corners=[[0.10,95],[0.22,150],[0.34,80],[0.50,120],[0.63,70],[0.76,160],[0.89,100]];
-  var dist=[],time=[],speed=[],gear=[],latG=[],longG=[],throttle=[],brake=[],steer=[],rpm=[],mlat=[],mlon=[];
+  var dist=[],time=[],speed=[],gear=[],latG=[],longG=[],throttle=[],brake=[],steer=[],rpm=[],mlat=[],mlon=[],fuel=[];
   var tt={LF:[],RF:[],LR:[],RR:[]}, tl={LF:[],RF:[],LR:[],RR:[]};
   var glk=Math.cos(50.44*Math.PI/180);
   var t=0;
@@ -9903,6 +9923,7 @@ function makeSampleLap(){
     var gY=Math.sin(ang)*(900+250*Math.cos(2*ang))+150*Math.cos(4*ang);
     mlat.push(Math.round((50.44+gY/110540)*1e6)/1e6);
     mlon.push(Math.round((5.97+gX/(111320*glk))*1e6)/1e6);
+    fuel.push(Math.round((65-f*13)*100)/100);
     tt.LF.push(Math.round(80+lat*22+(dir<0?6:0)));tt.RF.push(Math.round(80+lat*22+(dir>0?6:0)));
     tt.LR.push(Math.round(78+lat*15));tt.RR.push(Math.round(78+lat*15));
     tl.LF.push(Math.round(3500+lat*1900));tl.RF.push(Math.round(3500+lat*1900));
@@ -9918,7 +9939,7 @@ function makeSampleLap(){
   return {format:'primus-telemetry-v1',
     meta:{car:'Ferrari 296 GT3',track:'Spa-Francorchamps',driver:'A. Jacoby (sample)',lap:7,lapTime:fmtLapMs(Math.round(t*1000)),date:new Date().toISOString()},
     axis:{dist:dist,time:time},
-    channels:{throttle:throttle,brake:brake,speed:speed,gear:gear,rpm:rpm,steering:steer,latG:latG,longG:longG,lat:mlat,lon:mlon,tyreTemp:tt,tyreLoad:tl}};
+    channels:{throttle:throttle,brake:brake,speed:speed,gear:gear,rpm:rpm,steering:steer,latG:latG,longG:longG,lat:mlat,lon:mlon,fuel:fuel,tyreTemp:tt,tyreLoad:tl}};
 }
 
 var TEL_COL={speed:'#A78BFA',thr:'#00cc66',brk:'#ff5566',gear:'#D4BFFF',steer:'#5fd0c8',rpm:'#ff8fb0',
@@ -10040,6 +10061,7 @@ var TEL_ROWH=130, TEL_PAD=46, TEL_TOP=8;  // row height, left gutter, top inset
 function renderTelemetry(){
   var b=document.getElementById('telBody');if(!b)return;
   if(TEL.mapPage){renderMapPage(b);return;}
+  if(TEL.reportPage){renderReportPage(b);return;}
   var meta=TEL.session.meta||{}, laps=TEL.session.laps;
   var lapOpts='';
   for(var i=0;i<laps.length;i++){var L=laps[i];var t=(L.complete&&L.lapTime)?L.lapTime:'—';lapOpts+='<option value="'+i+'"'+(i===TEL.lapIdx?' selected':'')+'>Lap '+repEsc(String(L.lap))+' — '+repEsc(t)+(i===TEL._fastIdx?'  (fastest)':'')+'</option>';}
@@ -10057,6 +10079,7 @@ function renderTelemetry(){
     +'<span class="tel-reload" onclick="telZoomOut()">zoom out</span>'
     +'<span class="tel-reload" onclick="telResetZoom()">reset zoom</span>'
     +'<span class="tel-reload" onclick="telReset()">Load another file</span>'
+    +'<button class="tel-mapbtn" onclick="telOpenReport()">&#9636; Session Report</button>'
     +((telHas(curLap().channels.lat)&&telHas(curLap().channels.lon))?'<button class="tel-mapbtn" onclick="telOpenMap()">&#9678; Track Map</button>':'');
   var thisLap='Lap '+curLap().lap+(curLap().lapTime?' ('+curLap().lapTime+')':'');
   var banner=TEL.compare
@@ -10307,8 +10330,31 @@ function telTBDrawCursor(d){
   });
 }
 function telSyncCursor(d){var distP=curLap().axis.dist,ip=telNearest(distP,d),distC=TEL.compare?TEL.compare.lap.axis.dist:null,ic=distC?telNearest(distC,d):-1;telMapDot(ip,ic);telTBDrawCursor(d);}
+function telReportMean(xs){if(!xs||!xs.length)return null;var s=0;for(var i=0;i<xs.length;i++)s+=xs[i];return s/xs.length;}
+function telReportStdev(xs){if(!xs||xs.length<2)return null;var m=telReportMean(xs),s=0;for(var i=0;i<xs.length;i++){var d=xs[i]-m;s+=d*d;}return Math.sqrt(s/xs.length);}
+function telReportTrend(xs,ys){if(!xs||!ys||xs.length<2||ys.length<2)return null;var n=Math.min(xs.length,ys.length),sx=0,sy=0,sxx=0,sxy=0;for(var i=0;i<n;i++){sx+=xs[i];sy+=ys[i];sxx+=xs[i]*xs[i];sxy+=xs[i]*ys[i];}var d=n*sxx-sx*sx;return d===0?null:(n*sxy-sx*sy)/d;}
+function telReportInputs(t,b){t=t||[];b=b||[];var n=Math.max(t.length,b.length);if(!n)return {thr:0,brk:0,coast:0};var th=0,br=0;for(var i=0;i<n;i++){var ti=t[i],bi=b[i];if(bi!=null&&bi>0.05)br++;else if(ti!=null&&ti>0.5)th++;}return {thr:th/n,brk:br/n,coast:(n-th-br)/n};}
+function telReportFuelUse(laps){var drops=[];for(var i=0;i<laps.length-1;i++){var a=laps[i],c=laps[i+1];if(!a.complete||!c.complete)continue;var fa=a.channels&&a.channels.fuel,fb=c.channels&&c.channels.fuel;if(!fa||!fb||!fa.length||!fb.length)continue;var dr=fa[0]-fb[0];if(isFinite(dr))drops.push(dr);}return drops.length?telReportMean(drops):null;}
+function telReportBest(laps){var best=null,bt=Infinity;for(var i=0;i<laps.length;i++){var L=laps[i];if(!L.complete)continue;var t=lapMs(L.lapTime);if(t<bt){bt=t;best=L;}}return best;}
 function telOpenMap(){TEL.mapPage=true;TEL.mapZoom={z:1,px:0,py:0};renderTelemetry();}
 function telCloseMap(){TEL.mapPage=false;renderTelemetry();}
+function telOpenReport(){TEL.reportPage=true;renderTelemetry();}
+function telCloseReport(){TEL.reportPage=false;renderTelemetry();}
+function renderReportPage(b){
+  var meta=TEL.session.meta||{};
+  var ctrls='<span class="tel-reload" onclick="telCloseReport()">&#9666; Back to traces</span>';
+  b.innerHTML='<div class="tel-head"><div class="tel-meta"><b>'+repEsc(meta.car||'?')+'</b> &middot; '+repEsc(meta.track||'?')+' &mdash; Session Report</div>'
+    +'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'+ctrls+'</div></div>'
+    +'<div id="telReportBody"></div>';
+  telReportRender();
+}
+function telReportRender(){
+  var host=document.getElementById('telReportBody');if(!host)return;
+  host.innerHTML='<div class="tel-rep-head"></div>'
+    +'<div class="tel-rep-pace"></div>'
+    +'<div class="tel-rep-inputs"></div>'
+    +'<div class="tel-rep-table"></div>';
+}
 function renderMapPage(b){
   var meta=TEL.session.meta||{},laps=TEL.session.laps;
   var lapOpts='';for(var i=0;i<laps.length;i++){var L=laps[i];var t=(L.complete&&L.lapTime)?L.lapTime:'—';lapOpts+='<option value="'+i+'"'+(i===TEL.lapIdx?' selected':'')+'>Lap '+repEsc(String(L.lap))+' — '+repEsc(t)+'</option>';}
