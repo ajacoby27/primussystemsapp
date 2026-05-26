@@ -10350,7 +10350,19 @@ function renderReportPage(b){
 }
 function telReportRender(){
   var host=document.getElementById('telReportBody');if(!host)return;
-  host.innerHTML='<div class="tel-rep-head"></div>'
+  var laps=TEL.session.laps,complete=laps.filter(function(L){return L.complete;});
+  var best=telReportBest(laps);
+  var times=complete.map(function(L){return lapMs(L.lapTime);});
+  var avg=telReportMean(times),sd=telReportStdev(times);
+  var opt=TEL.session.optimal;
+  function card(l,v,s){return '<div class="tel-rep-card"><div class="l">'+l+'</div><div class="v">'+v+'</div>'+(s?'<div class="s">'+s+'</div>':'')+'</div>';}
+  function ms2s(ms){return ms==null||!isFinite(ms)?'—':fmtLapMs(ms);}
+  var head=card('Fastest lap', best?repEsc(best.lapTime):'—', best?'Lap '+best.lap:'')
+    +card('Theoretical optimal', opt?repEsc(opt.lapTime):'—', opt?'best sectors':'')
+    +card('Average (complete)', avg!=null?ms2s(avg):'—', '')
+    +card('Consistency (σ)', sd!=null?('±'+(sd/1000).toFixed(2)+' s'):'—', 'lower is better')
+    +card('Laps', complete.length+' / '+laps.length, 'complete / total');
+  host.innerHTML='<div class="tel-rep-head">'+head+'</div>'
     +'<div class="tel-rep-pace"></div>'
     +'<div class="tel-rep-inputs"></div>'
     +'<div class="tel-rep-table"></div>';
