@@ -41,6 +41,7 @@ function threeLapBuffer() {
     { name: 'Brake', type: F, values: [0, 0, 0.5, 0.5, 0, 0] },
     { name: 'Gear', type: I, values: [4, 5, 3, 3, 4, 5] },
     { name: 'RPM', type: F, values: [6000, 7000, 4500, 4600, 6200, 7100] },
+    { name: 'FuelLevel', type: F, values: [60, 58, 55, 52, 48, 45] },
     { name: 'SteeringWheelAngle', type: F, values: [0, Math.PI / 2, -Math.PI / 4, 0, 0, 0] },
     { name: 'LatAccel', type: F, values: [9.81, 0, 9.81, 0, 9.81, 0] },
     { name: 'LongAccel', type: F, values: [0, -9.81, 0, 0, 0, 0] },
@@ -85,6 +86,7 @@ test('convert applies unit conversions and channel mapping', () => {
   assert.deepEqual(json.channels.speed, [144, 151]);   // 40,42 m/s → kph, rounded
   assert.deepEqual(json.channels.gear, [4, 5]);
   assert.deepEqual(json.channels.rpm, [6000, 7000]);
+  assert.deepEqual(json.channels.fuel, [60, 58]);          // FuelLevel passthrough (2dp)
   assert.deepEqual(json.channels.throttle, [1, 1]);
   assert.equal(json.channels.latG[0], 1);              // 9.81 m/s² → 1.00 g
   assert.equal(json.channels.longG[1], -1);            // -9.81 → -1.00 g
@@ -137,6 +139,7 @@ test('convertSession emits a v2 file with every lap', () => {
   // per-lap channels carry through with the v1 mappings
   assert.deepEqual(json.laps[0].channels.speed, [144, 151]);
   assert.deepEqual(json.laps[0].channels.tyreTemp.LF, [80, 82]);
+  assert.deepEqual(json.laps[0].channels.fuel, [60, 58]);
   assert.equal(laps.length, 3);
   assert.equal(suggestedName, 'ferrari-296-gt3-spa-francorchamps-3laps.json');
   assert.deepEqual(json.meta.sectorsPct, [0, 0.4, 0.75]);   // from SplitTimeInfo

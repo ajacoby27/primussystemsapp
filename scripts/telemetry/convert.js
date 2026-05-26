@@ -106,6 +106,7 @@ const SCALAR = {
   gear:     { v: 'Gear',               fn: (x) => Math.round(x) },
   rpm:      { v: 'RPM',                fn: (x) => Math.round(x) },
   steering: { v: 'SteeringWheelAngle', fn: (x) => round(x * 180 / Math.PI, 1) }, // rad -> deg
+  fuel:     { v: 'FuelLevel',          fn: (x) => round(x, 2) },                  // litres
   latG:     { v: 'LatAccel',           fn: (x) => round(x / G, 2) },
   longG:    { v: 'LongAccel',          fn: (x) => round(x / G, 2) },
   lat:      { v: 'Lat',                fn: (x) => round(x, 6) },
