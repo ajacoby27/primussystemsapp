@@ -10366,6 +10366,8 @@ function telReportRender(){
     +'<div class="tel-rep-pace"><canvas id="telRepPace"></canvas><div class="tel-rep-pace-trends" id="telRepTrends"></div></div>'
     +'<div class="tel-rep-inputs"></div>'
     +'<div class="tel-rep-table"></div>';
+  telReportDrawTable();
+  telReportDrawInputs();
   telReportDrawPace();
 }
 function telReportDrawPace(){
@@ -10416,6 +10418,34 @@ function telReportDrawPace(){
   var slope=telReportTrend(xs,ys);
   if(slope!=null) trendsHtml=(trendsHtml?(trendsHtml+' &nbsp;&middot;&nbsp; '):'')+'<span>Tyre deg trend: <b>'+(slope>=0?'+':'')+slope.toFixed(3)+' s / lap</b></span>';
   if(trendsHost)trendsHost.innerHTML=trendsHtml||'';
+}
+function telReportDrawInputs(){
+  var host=document.querySelector('.tel-rep-inputs');if(!host)return;
+  var best=telReportBest(TEL.session.laps);
+  if(!best){host.innerHTML='';return;}
+  var ch=best.channels||{},p=telReportInputs(ch.throttle,ch.brake);
+  var pct=function(x){return Math.round(x*100);};
+  host.innerHTML='<div class="bar">'
+    +'<span style="background:#00cc66;width:'+(p.thr*100)+'%">'+(pct(p.thr)>5?pct(p.thr)+'%':'')+'</span>'
+    +'<span style="background:#ff5566;width:'+(p.brk*100)+'%">'+(pct(p.brk)>5?pct(p.brk)+'%':'')+'</span>'
+    +'<span style="background:#6b6b7c;width:'+(p.coast*100)+'%">'+(pct(p.coast)>5?pct(p.coast)+'%':'')+'</span>'
+    +'</div>'
+    +'<div class="lg">On <b style="color:#00cc66">Throttle</b> '+pct(p.thr)+'% &nbsp;&middot;&nbsp; On <b style="color:#ff5566">Brake</b> '+pct(p.brk)+'% &nbsp;&middot;&nbsp; <b>Coasting</b> '+pct(p.coast)+'% <span style="color:var(--mut2)">(fastest lap)</span></div>';
+}
+function telReportDrawTable(){
+  var host=document.querySelector('.tel-rep-table');if(!host)return;
+  var laps=TEL.session.laps,best=telReportBest(laps),bestMs=best?lapMs(best.lapTime):null;
+  var rows='';
+  for(var i=0;i<laps.length;i++){
+    var L=laps[i];
+    var time=(L.complete&&L.lapTime)?L.lapTime:'—';
+    var delta='';if(L.complete&&bestMs!=null){var d=lapMs(L.lapTime)-bestMs;delta=(d===0?'':(d>0?'+':'')+(d/1000).toFixed(3)+' s');}
+    var fuel=(L.channels&&L.channels.fuel&&L.channels.fuel.length)?L.channels.fuel[0].toFixed(2)+' L':'—';
+    var note=(best&&L===best)?'fastest':(L.complete?'':'partial');
+    var cls=(best&&L===best)?'fastest':(L.complete?'':'partial');
+    rows+='<tr class="'+cls+'"><td>'+L.lap+'</td><td>'+repEsc(time)+'</td><td>'+repEsc(delta)+'</td><td>'+repEsc(fuel)+'</td><td>'+repEsc(note)+'</td></tr>';
+  }
+  host.innerHTML='<table><thead><tr><th>Lap</th><th>Time</th><th>&Delta; best</th><th>Fuel start</th><th>Notes</th></tr></thead><tbody>'+rows+'</tbody></table>';
 }
 function renderMapPage(b){
   var meta=TEL.session.meta||{},laps=TEL.session.laps;
