@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "main": "main.js",
+  "main": "main.cjs",
   "engines": { "node": ">=20" },
   "scripts": {
     "test": "node --test \"scripts/**/*.test.js\"",
