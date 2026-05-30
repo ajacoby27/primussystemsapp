@@ -10641,6 +10641,7 @@ function liveScheduleReconnect(){
   LIVE._reconnect=setTimeout(function(){LIVE._reconnect=0;if(document.getElementById('liveView').style.display!=='none')liveConnect();},2000);
 }
 function liveDraw(){
+  if(!LIVE._raf)return;
   LIVE._raf=requestAnimationFrame(liveDraw);
   var cv=document.getElementById('liveCanvas');if(!cv)return;
   var wrap=cv.parentNode,dpr=window.devicePixelRatio||1;
