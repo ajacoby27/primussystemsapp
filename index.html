@@ -88,6 +88,13 @@ body{background-color:#0f0f14;background-image:linear-gradient(45deg,#13131a 25%
 .tel-rep-table tr.fastest{background:rgba(167,139,250,0.07);}
 .tel-rep-table tr.partial td{color:var(--mut2);font-style:italic;}
 .tel-rep-fuelmiss{color:var(--mut2);font-size:0.82rem;margin-top:6px;font-style:italic;}
+.live-pill{display:inline-flex;align-items:center;gap:8px;background:var(--s1);border:1px solid var(--b1);border-radius:999px;padding:6px 12px;font-size:0.82rem;color:var(--txt);margin:8px 0 14px;}
+.live-pill .dot{width:9px;height:9px;border-radius:50%;background:var(--mut2);}
+.live-pill.waiting .dot{background:#ffb86b;animation:livepulse 1.5s ease-in-out infinite;}
+.live-pill.live .dot{background:#00cc66;animation:livepulse 1s ease-in-out infinite;}
+@keyframes livepulse{0%,100%{opacity:1;}50%{opacity:0.4;}}
+.live-canvas-wrap{background:var(--s1);border:1px solid var(--b1);border-radius:6px;padding:6px;}
+.live-canvas-wrap canvas{display:block;width:100%;height:220px;}
 .tel-map-wrap.tel-map-big .tel-cursor{cursor:crosshair;}
 .tel-mapbtn{display:inline-flex;align-items:center;gap:7px;background:var(--acc);color:#0b0e16;font-weight:700;font-size:0.9rem;padding:8px 16px;border-radius:6px;cursor:pointer;border:none;font-family:'Barlow',sans-serif;letter-spacing:0.02em;}
 .tel-mapbtn:hover{background:var(--acc2);}
@@ -318,6 +325,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
   <div class="nav-item" id="navSetup" onclick="showView('setup')">Setup</div>
   <div class="nav-item" id="navReports" onclick="showView('reports')">Weekly Reports</div>
   <div class="nav-item" id="navTelemetry" onclick="showView('telemetry')">Telemetry</div>
+  <div class="nav-item" id="navLive" onclick="showView('live')">Live</div>
 </nav>
 <div id="welcomeView" style="display:none;padding:3.2rem 2rem;max-width:860px;margin:0 auto;text-align:center;">
   <div class="welcome-logo">PRIMUS <em>/</em> SYSTEMS</div>
@@ -538,6 +546,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 </div>
 <div id="reportsView" style="display:none;padding:1.75rem 2rem;max-width:920px;margin:0 auto;"></div>
 <div id="telemetryView" style="display:none;padding:1.75rem 2rem;max-width:1400px;margin:0 auto;"></div>
+<div id="liveView" style="display:none;padding:1.75rem 2rem;max-width:1100px;margin:0 auto;"></div>
 <script>
 var issueList=[];
 var issueIdCounter=0;
@@ -627,19 +636,21 @@ function goStep(n){
 
 // ── WEEKLY REPORTS VIEW ─────────────────────────────────────────────────────
 function showView(v){
-  var isSetup=(v==='setup'),isReports=(v==='reports'),isWelcome=(v==='welcome'),isTel=(v==='telemetry');
+  var isSetup=(v==='setup'),isReports=(v==='reports'),isWelcome=(v==='welcome'),isTel=(v==='telemetry'),isLive=(v==='live');
   var steps=document.querySelector('.steps');if(steps)steps.style.display=isSetup?'':'none';
   var panels=document.querySelectorAll('.panel');
   for(var i=0;i<panels.length;i++)panels[i].style.display=isSetup?'':'none';
   var wv=document.getElementById('welcomeView');if(wv)wv.style.display=isWelcome?'block':'none';
   var rv=document.getElementById('reportsView');if(rv)rv.style.display=isReports?'block':'none';
   var tv=document.getElementById('telemetryView');if(tv)tv.style.display=isTel?'block':'none';
-  var navMap={welcome:'navHome',setup:'navSetup',reports:'navReports',telemetry:'navTelemetry'};
-  ['navHome','navSetup','navReports','navTelemetry'].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.toggle('active',navMap[v]===id);});
+  var lv=document.getElementById('liveView');if(lv)lv.style.display=isLive?'block':'none';
+  var navMap={welcome:'navHome',setup:'navSetup',reports:'navReports',telemetry:'navTelemetry',live:'navLive'};
+  ['navHome','navSetup','navReports','navTelemetry','navLive'].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.toggle('active',navMap[v]===id);});
   closeMenu();
   if(isReports)initReports();
   if(isTel)initTelemetry();
   if(isWelcome)welcomeInit();
+  if(isLive)initLive();else liveTeardown();
   window.scrollTo(0,0);
 }
 // On the welcome page, surface the latest session on the telemetry card.
@@ -10578,6 +10589,24 @@ function telDrawCursor(px){
   });
   telRenderTyreBox(ip);
   telMapDot(ip,ic);
+}
+
+/* ===== Primus Live ===== */
+var LIVE={ws:null,status:'offline',buffer:[],lastFrame:0,_raf:0,_reconnect:0};
+function initLive(){
+  var host=document.getElementById('liveView');if(host.dataset.init)return;
+  host.dataset.init='1';
+  host.innerHTML='<div class="ptitle">Live</div>'
+    +'<div class="psub">Live throttle / brake from iRacing. Start <b>live-bridge.bat</b> while you drive; this page connects automatically.</div>'
+    +'<div class="live-pill" id="livePill"><span class="dot"></span><span id="livePillT">Bridge offline</span></div>'
+    +'<div class="live-canvas-wrap"><canvas id="liveCanvas"></canvas></div>'
+    +'<div class="psub" style="font-size:0.78rem;color:var(--mut2);">Showing the last ~10 seconds. Throttle in <b style="color:#00cc66">green</b>, brake in <b style="color:#ff5566">red</b>.</div>';
+}
+function liveTeardown(){
+  if(LIVE._raf){cancelAnimationFrame(LIVE._raf);LIVE._raf=0;}
+  if(LIVE._reconnect){clearTimeout(LIVE._reconnect);LIVE._reconnect=0;}
+  if(LIVE.ws){try{LIVE.ws.close();}catch(_){}LIVE.ws=null;}
+  LIVE.status='offline';LIVE.buffer=[];LIVE.lastFrame=0;
 }
 
 // Show the welcome landing page on first load.
