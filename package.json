@@ -7,6 +7,11 @@
   "scripts": {
     "test": "node --test \"scripts/**/*.test.js\"",
     "build": "node scripts/reports/build-reports.js",
-    "watch": "node scripts/telemetry/watch.js"
+    "watch": "node scripts/telemetry/watch.js",
+    "live-mock": "node scripts/live/mock-bridge.js",
+    "live": "node scripts/live/bridge.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
   }
 }
