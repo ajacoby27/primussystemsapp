@@ -10593,14 +10593,50 @@ function telDrawCursor(px){
 
 /* ===== Primus Live ===== */
 var LIVE={ws:null,status:'offline',buffer:[],lastFrame:0,_raf:0,_reconnect:0};
+function livePushSample(buffer,sample,maxAgeMs,now){var cutoff=now-maxAgeMs,out=[];for(var i=0;i<buffer.length;i++){if(buffer[i].t>=cutoff)out.push(buffer[i]);}out.push(sample);return out;}
+function liveValidateFrame(o){if(!o||typeof o!=='object')return false;if(typeof o.t!=='number'||!isFinite(o.t))return false;if(typeof o.thr!=='number'||o.thr<0||o.thr>1)return false;if(typeof o.brk!=='number'||o.brk<0||o.brk>1)return false;if(typeof o.onTrack!=='boolean')return false;return true;}
+function liveXForTime(t,now,windowMs,widthPx,padPx){var usable=widthPx-2*padPx;return padPx+usable*(1-(now-t)/windowMs);}
 function initLive(){
-  var host=document.getElementById('liveView');if(host.dataset.init)return;
-  host.dataset.init='1';
-  host.innerHTML='<div class="ptitle">Live</div>'
-    +'<div class="psub">Live throttle / brake from iRacing. Start <b>live-bridge.bat</b> while you drive; this page connects automatically.</div>'
-    +'<div class="live-pill" id="livePill"><span class="dot"></span><span id="livePillT">Bridge offline</span></div>'
-    +'<div class="live-canvas-wrap"><canvas id="liveCanvas"></canvas></div>'
-    +'<div class="psub" style="font-size:0.78rem;color:var(--mut2);">Showing the last ~10 seconds. Throttle in <b style="color:#00cc66">green</b>, brake in <b style="color:#ff5566">red</b>.</div>';
+  var host=document.getElementById('liveView');
+  if(!host.dataset.init){
+    host.dataset.init='1';
+    host.innerHTML='<div class="ptitle">Live</div>'
+      +'<div class="psub">Live throttle / brake from iRacing. Start <b>live-bridge.bat</b> while you drive; this page connects automatically.</div>'
+      +'<div class="live-pill" id="livePill"><span class="dot"></span><span id="livePillT">Bridge offline</span></div>'
+      +'<div class="live-canvas-wrap"><canvas id="liveCanvas"></canvas></div>'
+      +'<div class="psub" style="font-size:0.78rem;color:var(--mut2);">Showing the last ~10 seconds. Throttle in <b style="color:#00cc66">green</b>, brake in <b style="color:#ff5566">red</b>.</div>';
+  }
+  liveSetStatus('offline','Bridge offline');
+  liveConnect();
+}
+function liveSetStatus(s,text){
+  LIVE.status=s;
+  var p=document.getElementById('livePill');if(p){p.className='live-pill '+(s==='live'?'live':(s==='waiting'?'waiting':''));}
+  var t=document.getElementById('livePillT');if(t)t.textContent=text;
+}
+function liveConnect(){
+  if(LIVE._reconnect){clearTimeout(LIVE._reconnect);LIVE._reconnect=0;}
+  var ws;try{ws=new WebSocket('ws://127.0.0.1:8088');}catch(_){liveScheduleReconnect();return;}
+  LIVE.ws=ws;
+  ws.onmessage=function(ev){
+    var o;try{o=JSON.parse(ev.data);}catch(_){return;}
+    if(o&&o.kind==='status'){
+      if(!o.iracing){liveSetStatus('offline','Bridge connected; iRacing not running');}
+      else if(!o.onTrack){liveSetStatus('waiting','Bridge connected; iRacing open, not in car');}
+      return;
+    }
+    if(!liveValidateFrame(o))return;
+    LIVE.buffer=livePushSample(LIVE.buffer,o,10000,Date.now());
+    LIVE.lastFrame=Date.now();
+    if(LIVE.status!=='live')liveSetStatus('live','Live');
+  };
+  ws.onopen=function(){liveSetStatus('waiting','Bridge connected; waiting for frames');};
+  ws.onclose=function(){LIVE.ws=null;liveSetStatus('offline','Bridge offline');liveScheduleReconnect();};
+  ws.onerror=function(){try{ws.close();}catch(_){}};
+}
+function liveScheduleReconnect(){
+  if(LIVE._reconnect)return;
+  LIVE._reconnect=setTimeout(function(){LIVE._reconnect=0;if(document.getElementById('liveView').style.display!=='none')liveConnect();},2000);
 }
 function liveTeardown(){
   if(LIVE._raf){cancelAnimationFrame(LIVE._raf);LIVE._raf=0;}
