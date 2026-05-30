@@ -22,6 +22,7 @@ function broadcast(obj) {
 
 let iracingConnected = false;
 let onTrack = false;
+let retrying = false;
 function pushStatus() {
   broadcast({ kind: 'status', iracing: iracingConnected, onTrack });
 }
@@ -45,15 +46,18 @@ let ir = null;
 let telemetryInterval = null;
 
 async function tryConnect() {
+  if (retrying) return;
+  retrying = true;
   try {
     ir = await IRSDK.connect();
+    retrying = false;
     iracingConnected = true;
     console.log('[bridge] iRacing connected');
     pushStatus();
     startTelemetry();
   } catch {
     // iRacing not running yet — try again in 1 s
-    setTimeout(tryConnect, 1000);
+    setTimeout(() => { retrying = false; tryConnect(); }, 1000);
   }
 }
 
@@ -79,14 +83,14 @@ function startTelemetry() {
         brk: Math.round(brk * 100) / 100,
         onTrack: true,
       });
-    } catch {
+    } catch (err) {
       // iRacing disconnected mid-session
       clearInterval(telemetryInterval);
       telemetryInterval = null;
       ir = null;
       iracingConnected = false;
       onTrack = false;
-      console.log('[bridge] iRacing disconnected');
+      console.log('[bridge] iRacing disconnected:', err.message);
       pushStatus();
       setTimeout(tryConnect, 1000);
     }
@@ -94,3 +98,9 @@ function startTelemetry() {
 }
 
 tryConnect();
+
+process.on('SIGINT', () => {
+  console.log('[bridge] shutting down');
+  try { wss.close(); } catch (_) {}
+  process.exit(0);
+});
