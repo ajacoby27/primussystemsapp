@@ -10608,6 +10608,7 @@ function initLive(){
   }
   liveSetStatus('offline','Bridge offline');
   liveConnect();
+  if(!LIVE._raf)LIVE._raf=requestAnimationFrame(liveDraw);
 }
 function liveSetStatus(s,text){
   LIVE.status=s;
@@ -10638,6 +10639,33 @@ function liveConnect(){
 function liveScheduleReconnect(){
   if(LIVE._reconnect)return;
   LIVE._reconnect=setTimeout(function(){LIVE._reconnect=0;if(document.getElementById('liveView').style.display!=='none')liveConnect();},2000);
+}
+function liveDraw(){
+  LIVE._raf=requestAnimationFrame(liveDraw);
+  var cv=document.getElementById('liveCanvas');if(!cv)return;
+  var wrap=cv.parentNode,dpr=window.devicePixelRatio||1;
+  var W=(wrap.clientWidth||640)-12,H=220;
+  if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr;cv.style.height=H+'px';}
+  var ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  var pad=14,plotH=H-2*pad;
+  // baseline + 50% guide + 100% guide
+  ctx.strokeStyle='#2a2a35';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(pad,H-pad);ctx.lineTo(W-pad,H-pad);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(pad,pad);ctx.lineTo(W-pad,pad);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(pad,H-pad-plotH/2);ctx.lineTo(W-pad,H-pad-plotH/2);ctx.stroke();
+  ctx.fillStyle='#7a7a8c';ctx.font='10px Barlow';ctx.textAlign='left';
+  ctx.fillText('100%',2,pad+4);ctx.fillText('0%',2,H-pad);
+  var now=Date.now(),buf=LIVE.buffer;
+  if(!buf.length)return;
+  // throttle (green)
+  ctx.strokeStyle='#00cc66';ctx.lineWidth=1.6;ctx.beginPath();
+  for(var i=0;i<buf.length;i++){var s=buf[i];var x=liveXForTime(s.t,now,10000,W,pad);var y=H-pad-s.thr*plotH;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+  ctx.stroke();
+  // brake (red)
+  ctx.strokeStyle='#ff5566';ctx.lineWidth=1.6;ctx.beginPath();
+  for(var j=0;j<buf.length;j++){var s2=buf[j];var x2=liveXForTime(s2.t,now,10000,W,pad);var y2=H-pad-s2.brk*plotH;if(j===0)ctx.moveTo(x2,y2);else ctx.lineTo(x2,y2);}
+  ctx.stroke();
 }
 function liveTeardown(){
   if(LIVE._raf){cancelAnimationFrame(LIVE._raf);LIVE._raf=0;}
