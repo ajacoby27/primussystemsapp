@@ -12,6 +12,7 @@
     "live": "node scripts/live/bridge.js"
   },
   "dependencies": {
-    "ws": "^8.18.0"
+    "ws": "^8.18.0",
+    "@emiliosp/node-iracing-sdk": "^1.3.3"
   }
 }
