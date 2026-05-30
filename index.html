@@ -10619,6 +10619,7 @@ function liveConnect(){
   var ws;try{ws=new WebSocket('ws://127.0.0.1:8088');}catch(_){liveScheduleReconnect();return;}
   LIVE.ws=ws;
   ws.onmessage=function(ev){
+    if(LIVE.ws!==ws)return;
     var o;try{o=JSON.parse(ev.data);}catch(_){return;}
     if(o&&o.kind==='status'){
       if(!o.iracing){liveSetStatus('offline','Bridge connected; iRacing not running');}
@@ -10630,8 +10631,8 @@ function liveConnect(){
     LIVE.lastFrame=Date.now();
     if(LIVE.status!=='live')liveSetStatus('live','Live');
   };
-  ws.onopen=function(){liveSetStatus('waiting','Bridge connected; waiting for frames');};
-  ws.onclose=function(){LIVE.ws=null;liveSetStatus('offline','Bridge offline');liveScheduleReconnect();};
+  ws.onopen=function(){if(LIVE.ws!==ws)return;liveSetStatus('waiting','Bridge connected; waiting for frames');};
+  ws.onclose=function(){if(LIVE.ws!==ws)return;LIVE.ws=null;liveSetStatus('offline','Bridge offline');liveScheduleReconnect();};
   ws.onerror=function(){try{ws.close();}catch(_){}};
 }
 function liveScheduleReconnect(){
