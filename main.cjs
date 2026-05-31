@@ -15,9 +15,11 @@ const CHILDREN = {
 // ESM helpers imported dynamically (main.cjs is CommonJS).
 let supervisorCore = null;
 let logWriter = null;
+let lapsLibrary = null;
 const helpersReady = (async () => {
   supervisorCore = await import('./scripts/desktop/supervisor-core.js');
   logWriter      = await import('./scripts/desktop/log-writer.js');
+  lapsLibrary    = await import('./scripts/desktop/laps-library.js');
 })();
 
 const LOGS_DIR = path.join(app.getPath('userData'), 'logs');
@@ -211,6 +213,64 @@ function createMainWindow() {
 ipcMain.handle('primus:openLog', async (_event, name) => {
   if (!CHILDREN[name]) return 'unknown child';
   return shell.openPath(logPathFor(name));
+});
+
+ipcMain.handle('primus:listLaps', async () => {
+  if (!lapsLibrary) return [];
+  const dir = lapsLibrary.resolveLapsDir();
+  let entries = [];
+  try { entries = fs.readdirSync(dir); } catch (_) { return []; }
+  const out = [];
+  for (const name of entries) {
+    if (!name.endsWith('.json')) continue;
+    if (name.startsWith('_')) continue; // skip the watcher's _processed.json
+    const full = path.join(dir, name);
+    let stat;
+    try { stat = fs.statSync(full); } catch (_) { continue; }
+    if (!stat.isFile()) continue;
+    let text;
+    try { text = fs.readFileSync(full, 'utf8'); } catch (_) { continue; }
+    try {
+      out.push(lapsLibrary.parseLapMetadata(name, stat.mtimeMs, text));
+    } catch (err) {
+      console.warn('[laps] skipping', name + ':', err.message);
+    }
+  }
+  out.sort(lapsLibrary.compareLapsByDateDesc);
+  return out;
+});
+
+function safeJoinInLapsDir(filename) {
+  if (typeof filename !== 'string' || !filename) return null;
+  const base = path.basename(filename); // neutralise traversal
+  if (!base.endsWith('.json') || base.startsWith('_')) return null;
+  const dir = lapsLibrary ? lapsLibrary.resolveLapsDir() : null;
+  if (!dir) return null;
+  const full = path.join(dir, base);
+  if (path.dirname(full) !== dir) return null; // belt-and-braces
+  return full;
+}
+
+ipcMain.handle('primus:readLap', async (_event, filename) => {
+  const full = safeJoinInLapsDir(filename);
+  if (!full) return { error: 'invalid filename' };
+  try {
+    const text = fs.readFileSync(full, 'utf8');
+    return JSON.parse(text);
+  } catch (err) {
+    return { error: err.message };
+  }
+});
+
+ipcMain.handle('primus:deleteLap', async (_event, filename) => {
+  const full = safeJoinInLapsDir(filename);
+  if (!full) return { error: 'invalid filename' };
+  try {
+    fs.unlinkSync(full);
+    return { ok: true };
+  } catch (err) {
+    return { error: err.message };
+  }
 });
 
 app.whenReady().then(async () => {

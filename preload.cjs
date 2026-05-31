@@ -16,4 +16,10 @@ contextBridge.exposeInMainWorld('primus', {
   // Ask main process to open the log file for the named child
   // ("bridge" or "watcher") in the OS default editor.
   openLog: (name) => ipcRenderer.invoke('primus:openLog', name),
+  // List all saved laps in primus-laps/ (sorted newest first).
+  listLaps:  ()         => ipcRenderer.invoke('primus:listLaps'),
+  // Read the full JSON payload of one lap file by basename.
+  readLap:   (filename) => ipcRenderer.invoke('primus:readLap', filename),
+  // Delete a lap file from primus-laps/ by basename.
+  deleteLap: (filename) => ipcRenderer.invoke('primus:deleteLap', filename),
 });
