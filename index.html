@@ -754,10 +754,16 @@ function showView(v){
 }
 // On the welcome page, surface the latest session on the telemetry card.
 function welcomeInit(){
-  if(window.PRIMUS_LATEST){welcomeShowLatest();return;}
-  var old=document.getElementById('welLatestScript');if(old&&old.parentNode)old.parentNode.removeChild(old);
-  var s=document.createElement('script');s.id='welLatestScript';s.src='telemetry-latest.js?t='+Date.now();
-  s.onload=welcomeShowLatest;s.onerror=function(){};document.body.appendChild(s);
+  if(window.PRIMUS_LATEST&&window.PRIMUS_LATEST.data){welcomeShowLatest();return;}
+  if(!window.primus||typeof window.primus.listLaps!=='function')return;
+  window.primus.listLaps().then(function(rows){
+    if(!rows||!rows.length)return;
+    return window.primus.readLap(rows[0].filename).then(function(data){
+      if(!data||data.error)return;
+      window.PRIMUS_LATEST={data:data,filename:rows[0].filename};
+      welcomeShowLatest();
+    });
+  }).catch(function(){});
 }
 function welcomeShowLatest(){
   var p=window.PRIMUS_LATEST;if(!p||!p.data)return;
@@ -9969,14 +9975,17 @@ function renderTelemetryShell(){
   if(TEL.session){renderTelemetry();}
   else{telTryLoadLatest();}
 }
-// Pull in the watcher-written latest session (telemetry-latest.js next to index.html).
-// Works on file:// because it's loaded as a <script>, not fetch().
 function telTryLoadLatest(){
-  var old=document.getElementById('telLatestScript');if(old&&old.parentNode)old.parentNode.removeChild(old);
-  var s=document.createElement('script');s.id='telLatestScript';s.src='telemetry-latest.js?t='+Date.now();
-  s.onload=function(){telShowLatest(window.PRIMUS_LATEST);};
-  s.onerror=function(){/* none available — only present after the watcher has run locally */};
-  document.body.appendChild(s);
+  if(window.PRIMUS_LATEST&&window.PRIMUS_LATEST.data){telShowLatest(window.PRIMUS_LATEST);return;}
+  if(!window.primus||typeof window.primus.listLaps!=='function')return;
+  window.primus.listLaps().then(function(rows){
+    if(!rows||!rows.length)return;
+    return window.primus.readLap(rows[0].filename).then(function(data){
+      if(!data||data.error)return;
+      window.PRIMUS_LATEST={data:data,filename:rows[0].filename};
+      telShowLatest(window.PRIMUS_LATEST);
+    });
+  }).catch(function(){});
 }
 function telShowLatest(p){
   var host=document.getElementById('telLatest');if(!host||!p||!p.data)return;
