@@ -38,9 +38,10 @@ test('parseLapMetadata extracts fields from a representative v2 JSON', () => {
   const json = JSON.stringify({
     format: 'primus-telemetry-v2',
     meta: {
-      track: 'Circuit de Spa-Francorchamps',
-      car:   'BMW M4 GT3 EVO',
-      date:  '2026-05-25T16:18:30.692Z',
+      track:   'Circuit de Spa-Francorchamps',
+      car:     'BMW M4 GT3 EVO',
+      date:    '2026-05-25T16:18:30.692Z',
+      session: 'Lone Qualify',
     },
     laps: [
       { lap: 0, lapTime: '2:56.317', complete: true },
@@ -52,11 +53,45 @@ test('parseLapMetadata extracts fields from a representative v2 JSON', () => {
   assert.strictEqual(meta.filename, 'foo.json');
   assert.strictEqual(meta.track, 'Circuit de Spa-Francorchamps');
   assert.strictEqual(meta.car, 'BMW M4 GT3 EVO');
-  assert.strictEqual(meta.lapCount, 3);
+  assert.strictEqual(meta.session, 'Lone Qualify');
+  // lapCount is the number of *complete* laps (out/in-laps don't count).
+  assert.strictEqual(meta.lapCount, 2);
   assert.ok(Math.abs(meta.fastestSec - 138.092) < 0.001);
   assert.strictEqual(meta.fastestStr, '2:18.092');
   assert.strictEqual(meta.dateIso, '2026-05-25T16:18:30.692Z');
   assert.strictEqual(meta.mtimeMs, 1700000000000);
+});
+
+test('parseLapMetadata: with 2+ complete laps the slowest is dropped (out-lap heuristic)', () => {
+  // Three complete laps; the slowest (4:00) is treated as an out-lap and excluded.
+  const json = JSON.stringify({
+    meta: { track: 'X', car: 'Y' },
+    laps: [
+      { lap: 0, lapTime: '4:00.000', complete: true },  // out-lap (slowest)
+      { lap: 1, lapTime: '3:30.000', complete: true },
+      { lap: 2, lapTime: '3:20.000', complete: true },
+    ],
+  });
+  const meta = parseLapMetadata('x.json', 0, json);
+  assert.ok(Math.abs(meta.fastestSec - 200.0) < 0.001, 'expected fastest=3:20 (200s), got ' + meta.fastestSec);
+});
+
+test('parseLapMetadata: with only one complete lap, that lap IS the fastest (no filtering possible)', () => {
+  const json = JSON.stringify({
+    meta: { track: 'X', car: 'Y' },
+    laps: [
+      { lap: 0, lapTime: '4:16.133', complete: true },
+      { lap: 1, lapTime: null,       complete: false },
+    ],
+  });
+  const meta = parseLapMetadata('x.json', 0, json);
+  assert.ok(Math.abs(meta.fastestSec - 256.133) < 0.001);
+});
+
+test('parseLapMetadata: session defaults to null when meta.session is missing', () => {
+  const json = JSON.stringify({ meta: { track: 'X', car: 'Y' }, laps: [] });
+  const meta = parseLapMetadata('x.json', 0, json);
+  assert.strictEqual(meta.session, null);
 });
 
 test('parseLapMetadata defaults missing fields to "Unknown" / null', () => {

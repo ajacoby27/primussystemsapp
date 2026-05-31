@@ -44,18 +44,30 @@ export function parseLapMetadata(filename, mtimeMs, jsonText) {
   const obj = JSON.parse(jsonText); // caller catches on invalid JSON
   const meta = (obj && obj.meta) || {};
   const laps = Array.isArray(obj && obj.laps) ? obj.laps : [];
-  let fastestSec = null;
+  const completeTimes = [];
   for (const lap of laps) {
     if (lap && lap.complete && typeof lap.lapTime === 'string') {
       const t = parseLapTime(lap.lapTime);
-      if (t !== null && (fastestSec === null || t < fastestSec)) fastestSec = t;
+      if (t !== null) completeTimes.push(t);
     }
+  }
+  // Heuristic: when there are 2+ complete laps, drop the slowest before
+  // picking the minimum. That typically removes an out-lap from old data
+  // where the watcher's "complete" detection didn't yet know about pit road.
+  let fastestSec = null;
+  if (completeTimes.length >= 2) {
+    const slowest = Math.max(...completeTimes);
+    const filtered = completeTimes.filter((t) => t < slowest);
+    fastestSec = filtered.length ? Math.min(...filtered) : Math.min(...completeTimes);
+  } else if (completeTimes.length === 1) {
+    fastestSec = completeTimes[0];
   }
   return {
     filename,
     track:      typeof meta.track === 'string' && meta.track ? meta.track : 'Unknown track',
     car:        typeof meta.car   === 'string' && meta.car   ? meta.car   : 'Unknown car',
-    lapCount:   laps.length,
+    session:    typeof meta.session === 'string' && meta.session ? meta.session : null,
+    lapCount:   completeTimes.length,
     fastestSec,
     fastestStr: formatLapTime(fastestSec),
     dateIso:    typeof meta.date === 'string' && meta.date ? meta.date : null,
