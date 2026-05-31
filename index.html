@@ -10796,7 +10796,9 @@ function initMyLaps(){
   }
   view.innerHTML='<h1 class="ml-h1">My Laps</h1><div class="ml-empty">Loading…</div>';
   window.primus.listLaps().then(function(rows){
-    renderMyLaps(view,rows||[]);
+    // Hide sessions with fewer than 2 complete laps (out-laps, aborted sessions, etc.)
+    var visible=(rows||[]).filter(function(r){return (r.lapCount||0)>=2;});
+    renderMyLaps(view,visible);
   }).catch(function(err){
     view.innerHTML='<h1 class="ml-h1">My Laps</h1><div class="ml-empty">Could not list laps: '+(err&&err.message?err.message:err)+'</div>';
   });
@@ -10808,17 +10810,19 @@ function renderMyLaps(view,rows){
   }
   var html='<h1 class="ml-h1">My Laps</h1>';
   html+='<table class="ml-table"><thead><tr>';
-  html+='<th>Date</th><th>Track / Car</th><th>Laps</th><th>Fastest</th><th></th>';
+  html+='<th>Date</th><th>Session</th><th>Track / Car</th><th>Laps</th><th>Fastest</th><th></th>';
   html+='</tr></thead><tbody>';
   for(var i=0;i<rows.length;i++){
     var r=rows[i];
     var dateStr=mlFormatDate(r.dateIso,r.mtimeMs);
+    var sessionStr=mlEsc(r.session||'—');
     var trackCar=mlEsc(r.track)+' · '+mlEsc(r.car);
     var laps=r.lapCount||0;
     var fastest=r.fastestStr||'—';
     var safeName=mlEsc(r.filename);
     html+='<tr class="ml-row" data-file="'+safeName+'">';
     html+='<td>'+dateStr+'</td>';
+    html+='<td>'+sessionStr+'</td>';
     html+='<td>'+trackCar+'</td>';
     html+='<td>'+laps+'</td>';
     html+='<td>'+fastest+'</td>';
