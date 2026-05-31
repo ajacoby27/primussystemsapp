@@ -51,16 +51,18 @@ export function parseLapMetadata(filename, mtimeMs, jsonText) {
       if (t !== null) completeTimes.push(t);
     }
   }
-  // Heuristic: when there are 2+ complete laps, drop the slowest before
-  // picking the minimum. That typically removes an out-lap from old data
-  // where the watcher's "complete" detection didn't yet know about pit road.
+  // Pick the fastest lap, ignoring pathologically-fast partial laps caused
+  // by mid-session track resets — those show up as times far below the rest
+  // (e.g. 0:55 in a sea of 1:31s). A lap that's < 70% of the next-smallest
+  // is almost certainly bogus; drop it and retry. Out-laps (slow outliers)
+  // are naturally excluded by taking the minimum, no extra logic needed.
   let fastestSec = null;
-  if (completeTimes.length >= 2) {
-    const slowest = Math.max(...completeTimes);
-    const filtered = completeTimes.filter((t) => t < slowest);
-    fastestSec = filtered.length ? Math.min(...filtered) : Math.min(...completeTimes);
-  } else if (completeTimes.length === 1) {
-    fastestSec = completeTimes[0];
+  if (completeTimes.length > 0) {
+    const sorted = completeTimes.slice().sort((a, b) => a - b);
+    while (sorted.length >= 2 && sorted[0] < 0.7 * sorted[1]) {
+      sorted.shift();
+    }
+    fastestSec = sorted[0];
   }
   return {
     filename,

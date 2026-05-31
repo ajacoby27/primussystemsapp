@@ -62,8 +62,7 @@ test('parseLapMetadata extracts fields from a representative v2 JSON', () => {
   assert.strictEqual(meta.mtimeMs, 1700000000000);
 });
 
-test('parseLapMetadata: with 2+ complete laps the slowest is dropped (out-lap heuristic)', () => {
-  // Three complete laps; the slowest (4:00) is treated as an out-lap and excluded.
+test('parseLapMetadata: out-laps do not get picked as fastest (they are the max, not the min)', () => {
   const json = JSON.stringify({
     meta: { track: 'X', car: 'Y' },
     laps: [
@@ -74,6 +73,38 @@ test('parseLapMetadata: with 2+ complete laps the slowest is dropped (out-lap he
   });
   const meta = parseLapMetadata('x.json', 0, json);
   assert.ok(Math.abs(meta.fastestSec - 200.0) < 0.001, 'expected fastest=3:20 (200s), got ' + meta.fastestSec);
+});
+
+test('parseLapMetadata: pathologically-fast partial laps (track reset) are excluded', () => {
+  // Real-world case: track-reset mid-session produces a 0:55 lap among
+  // 14 real 1:31-ish laps. Without filtering, fastest would be 0:55.
+  const json = JSON.stringify({
+    meta: { track: 'Fuji', car: 'Ligier' },
+    laps: [
+      { lap: 0,  lapTime: '0:55.033', complete: true },  // bogus partial lap
+      { lap: 1,  lapTime: '1:32.700', complete: true },
+      { lap: 2,  lapTime: '1:31.933', complete: true },
+      { lap: 3,  lapTime: '1:31.500', complete: true },
+      { lap: 4,  lapTime: '1:31.600', complete: true },
+    ],
+  });
+  const meta = parseLapMetadata('x.json', 0, json);
+  assert.ok(Math.abs(meta.fastestSec - 91.5) < 0.001, 'expected fastest=1:31.5 (91.5s), got ' + meta.fastestSec);
+});
+
+test('parseLapMetadata: similar-magnitude laps are kept (no false-positive filtering)', () => {
+  // Two laps with very different times but neither pathologically below the
+  // other — e.g. an out-lap-and-flying-lap pair. Min wins.
+  const json = JSON.stringify({
+    meta: { track: 'X', car: 'Y' },
+    laps: [
+      { lap: 0, lapTime: '3:30.000', complete: true },
+      { lap: 1, lapTime: '4:30.000', complete: true },
+    ],
+  });
+  const meta = parseLapMetadata('x.json', 0, json);
+  // 3:30 (210s) is > 0.7 * 270s (189), so it is NOT filtered. Min = 3:30.
+  assert.ok(Math.abs(meta.fastestSec - 210.0) < 0.001, 'expected fastest=3:30 (210s), got ' + meta.fastestSec);
 });
 
 test('parseLapMetadata: with only one complete lap, that lap IS the fastest (no filtering possible)', () => {
