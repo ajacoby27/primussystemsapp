@@ -285,6 +285,51 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 .aero-bar-marker{position:absolute;top:-3px;width:12px;height:12px;border-radius:50%;background:var(--txt);border:2px solid var(--bg);transform:translateX(-50%);}
 
 @media(max-width:700px){.sig,.bag{grid-template-columns:1fr;}.steps .step span{display:none;}}
+
+/* ── Primus Status Bar (sub-project #2) ─────────────────────────────── */
+#primusStatusBar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 24px;
+  background: #0f0f14;
+  border-top: 1px solid #2a2a35;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+  font-family: 'Barlow', sans-serif;
+  font-size: 11px;
+  color: #888;
+  z-index: 1000;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+#primusStatusBar .status-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+#primusStatusBar .status-pill:hover { color: #ccc; }
+#primusStatusBar .status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #555;
+  transition: background 0.2s;
+}
+#primusStatusBar .status-pill[data-state="starting"]   .status-dot { background: #555; }
+#primusStatusBar .status-pill[data-state="running"]    .status-dot { background: #00cc66; }
+#primusStatusBar .status-pill[data-state="restarting"] .status-dot { background: #ffaa00; animation: primusDotPulse 1s infinite; }
+#primusStatusBar .status-pill[data-state="dead"]       .status-dot { background: #ff5566; }
+@keyframes primusDotPulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.3; }
+}
+body { padding-bottom: 24px; }
 </style>
 </head>
 <body>
@@ -10677,6 +10722,30 @@ function liveTeardown(){
 
 // Show the welcome landing page on first load.
 showView('welcome');
+
+// ── Primus Status Bar wiring (sub-project #2) ────────────────────────
+(function () {
+  if (!window.primus || typeof window.primus.onStatus !== 'function') return;
+  function setState(name, state) {
+    var pill = document.querySelector('#primusStatusBar .status-pill[data-child="' + name + '"]');
+    if (pill) pill.setAttribute('data-state', state);
+  }
+  window.primus.onStatus(function (msg) {
+    if (!msg || !msg.name || !msg.state) return;
+    setState(msg.name, msg.state);
+  });
+  var pills = document.querySelectorAll('#primusStatusBar .status-pill');
+  for (var i = 0; i < pills.length; i++) {
+    pills[i].addEventListener('click', function () {
+      var name = this.getAttribute('data-child');
+      if (window.primus.openLog) window.primus.openLog(name);
+    });
+  }
+})();
 </script>
+<footer id="primusStatusBar">
+  <div class="status-pill" data-child="bridge" data-state="starting"><span class="status-dot"></span>Bridge</div>
+  <div class="status-pill" data-child="watcher" data-state="starting"><span class="status-dot"></span>Watcher</div>
+</footer>
 </body>
 </html>
