@@ -113,6 +113,8 @@ body{background-color:#0f0f14;background-image:linear-gradient(45deg,#13131a 25%
 .tel-tyre .tb b{font-size:1.05rem;font-family:'Barlow Condensed',sans-serif;font-weight:700;}
 .menu-btn{display:flex;flex-direction:column;justify-content:center;gap:4px;width:34px;height:34px;background:var(--s1);border:1px solid var(--b1);border-radius:3px;cursor:pointer;padding:0 7px;}
 .menu-btn span{display:block;height:2px;width:18px;background:var(--txt);border-radius:2px;transition:0.2s;}
+.back-btn{font-family:'Barlow Condensed',sans-serif;font-size:0.72rem;letter-spacing:0.14em;text-transform:uppercase;color:var(--txt);background:var(--s1);border:1px solid var(--b1);border-radius:3px;cursor:pointer;padding:6px 12px;transition:0.15s;}
+.back-btn:hover{border-color:var(--acc);color:var(--acc);}
 .menu-btn:hover{border-color:var(--acc);}
 .nav-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.5);opacity:0;visibility:hidden;transition:opacity 0.2s;z-index:200;}
 .nav-overlay.open{opacity:1;visibility:visible;}
@@ -405,6 +407,7 @@ body { padding-bottom: 24px; }
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:12px;">
+    <button id="backBtn" class="back-btn" onclick="navBack()" aria-label="Back" style="display:none;">&#8592; Back</button>
     <div class="pills" id="unitToggle" style="gap:3px;">
       <div class="pill on" data-val="metric" onclick="setUnits('metric')">Metric</div>
       <div class="pill" data-val="imperial" onclick="setUnits('imperial')">Imperial</div>
@@ -732,7 +735,11 @@ function goStep(n){
 }
 
 // ── WEEKLY REPORTS VIEW ─────────────────────────────────────────────────────
-function showView(v){
+var _navHistory=[],_currentView=null;
+function showView(v,skipHistory){
+  if(!skipHistory&&_currentView&&_currentView!==v)_navHistory.push(_currentView);
+  _currentView=v;
+  updateBackBtn();
   var isSetup=(v==='setup'),isReports=(v==='reports'),isWelcome=(v==='welcome'),isTel=(v==='telemetry'),isLive=(v==='live'),isMyLaps=(v==='mylaps');
   var steps=document.querySelector('.steps');if(steps)steps.style.display=isSetup?'':'none';
   var panels=document.querySelectorAll('.panel');
@@ -10781,6 +10788,18 @@ function liveTeardown(){
   if(LIVE._reconnect){clearTimeout(LIVE._reconnect);LIVE._reconnect=0;}
   if(LIVE.ws){try{LIVE.ws.close();}catch(_){}LIVE.ws=null;}
   LIVE.status='offline';LIVE.buffer=[];LIVE.lastFrame=0;
+}
+
+// ── Back button + view history (sub-project #3.5) ────────────────────
+function navBack(){
+  if(!_navHistory.length)return;
+  var prev=_navHistory.pop();
+  showView(prev,true);
+}
+function updateBackBtn(){
+  var btn=document.getElementById('backBtn');
+  if(!btn)return;
+  btn.style.display=_navHistory.length?'inline-block':'none';
 }
 
 // Show the welcome landing page on first load.
