@@ -330,6 +330,56 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
   50%      { opacity: 0.3; }
 }
 body { padding-bottom: 24px; }
+
+/* ── My Laps view (sub-project #3) ──────────────────────────────────── */
+#mylapsView .ml-empty {
+  padding: 3rem 1rem;
+  text-align: center;
+  color: var(--muted, #888);
+  font-family: 'Barlow', sans-serif;
+}
+#mylapsView table.ml-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: 'Barlow', sans-serif;
+  font-size: 14px;
+}
+#mylapsView .ml-table th {
+  text-align: left;
+  padding: 0.6rem 0.8rem;
+  border-bottom: 1px solid var(--b1, #2a2a35);
+  color: var(--muted, #888);
+  font-weight: 500;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+#mylapsView .ml-table td {
+  padding: 0.7rem 0.8rem;
+  border-bottom: 1px solid var(--b1, #2a2a35);
+}
+#mylapsView .ml-row {
+  cursor: pointer;
+  transition: background 0.15s;
+}
+#mylapsView .ml-row:hover { background: rgba(167, 139, 250, 0.05); }
+#mylapsView .ml-trash {
+  border: 0;
+  background: transparent;
+  color: var(--muted, #888);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+#mylapsView .ml-trash:hover { color: #ff5566; background: rgba(255, 85, 102, 0.08); }
+#mylapsView .ml-h1 {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  margin: 0 0 1.25rem 0;
+}
 </style>
 </head>
 <body>
@@ -371,6 +421,7 @@ body { padding-bottom: 24px; }
   <div class="nav-item" id="navReports" onclick="showView('reports')">Weekly Reports</div>
   <div class="nav-item" id="navTelemetry" onclick="showView('telemetry')">Telemetry</div>
   <div class="nav-item" id="navLive" onclick="showView('live')">Live</div>
+  <div class="nav-item" id="navMyLaps" onclick="showView('mylaps')">My Laps</div>
 </nav>
 <div id="welcomeView" style="display:none;padding:3.2rem 2rem;max-width:860px;margin:0 auto;text-align:center;">
   <div class="welcome-logo">PRIMUS <em>/</em> SYSTEMS</div>
@@ -592,6 +643,7 @@ body { padding-bottom: 24px; }
 <div id="reportsView" style="display:none;padding:1.75rem 2rem;max-width:920px;margin:0 auto;"></div>
 <div id="telemetryView" style="display:none;padding:1.75rem 2rem;max-width:1400px;margin:0 auto;"></div>
 <div id="liveView" style="display:none;padding:1.75rem 2rem;max-width:1100px;margin:0 auto;"></div>
+<div id="mylapsView" style="display:none;padding:1.75rem 2rem;max-width:1400px;margin:0 auto;"></div>
 <script>
 var issueList=[];
 var issueIdCounter=0;
@@ -681,7 +733,7 @@ function goStep(n){
 
 // ── WEEKLY REPORTS VIEW ─────────────────────────────────────────────────────
 function showView(v){
-  var isSetup=(v==='setup'),isReports=(v==='reports'),isWelcome=(v==='welcome'),isTel=(v==='telemetry'),isLive=(v==='live');
+  var isSetup=(v==='setup'),isReports=(v==='reports'),isWelcome=(v==='welcome'),isTel=(v==='telemetry'),isLive=(v==='live'),isMyLaps=(v==='mylaps');
   var steps=document.querySelector('.steps');if(steps)steps.style.display=isSetup?'':'none';
   var panels=document.querySelectorAll('.panel');
   for(var i=0;i<panels.length;i++)panels[i].style.display=isSetup?'':'none';
@@ -689,13 +741,15 @@ function showView(v){
   var rv=document.getElementById('reportsView');if(rv)rv.style.display=isReports?'block':'none';
   var tv=document.getElementById('telemetryView');if(tv)tv.style.display=isTel?'block':'none';
   var lv=document.getElementById('liveView');if(lv)lv.style.display=isLive?'block':'none';
-  var navMap={welcome:'navHome',setup:'navSetup',reports:'navReports',telemetry:'navTelemetry',live:'navLive'};
-  ['navHome','navSetup','navReports','navTelemetry','navLive'].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.toggle('active',navMap[v]===id);});
+  var ml=document.getElementById('mylapsView');if(ml)ml.style.display=isMyLaps?'block':'none';
+  var navMap={welcome:'navHome',setup:'navSetup',reports:'navReports',telemetry:'navTelemetry',live:'navLive',mylaps:'navMyLaps'};
+  ['navHome','navSetup','navReports','navTelemetry','navLive','navMyLaps'].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.toggle('active',navMap[v]===id);});
   closeMenu();
   if(isReports)initReports();
   if(isTel)initTelemetry();
   if(isWelcome)welcomeInit();
   if(isLive)initLive();else liveTeardown();
+  if(isMyLaps)initMyLaps();
   window.scrollTo(0,0);
 }
 // On the welcome page, surface the latest session on the telemetry card.
@@ -10722,6 +10776,95 @@ function liveTeardown(){
 
 // Show the welcome landing page on first load.
 showView('welcome');
+
+// ── My Laps view (sub-project #3) ────────────────────────────────────
+function initMyLaps(){
+  var view=document.getElementById('mylapsView');
+  if(!view)return;
+  if(!window.primus||typeof window.primus.listLaps!=='function'){
+    view.innerHTML='<h1 class="ml-h1">My Laps</h1><div class="ml-empty">My Laps requires the desktop app.</div>';
+    return;
+  }
+  view.innerHTML='<h1 class="ml-h1">My Laps</h1><div class="ml-empty">Loading…</div>';
+  window.primus.listLaps().then(function(rows){
+    renderMyLaps(view,rows||[]);
+  }).catch(function(err){
+    view.innerHTML='<h1 class="ml-h1">My Laps</h1><div class="ml-empty">Could not list laps: '+(err&&err.message?err.message:err)+'</div>';
+  });
+}
+function renderMyLaps(view,rows){
+  if(!rows.length){
+    view.innerHTML='<h1 class="ml-h1">My Laps</h1><div class="ml-empty">No laps yet. Drive a session in iRacing and it’ll appear here.</div>';
+    return;
+  }
+  var html='<h1 class="ml-h1">My Laps</h1>';
+  html+='<table class="ml-table"><thead><tr>';
+  html+='<th>Date</th><th>Track / Car</th><th>Laps</th><th>Fastest</th><th></th>';
+  html+='</tr></thead><tbody>';
+  for(var i=0;i<rows.length;i++){
+    var r=rows[i];
+    var dateStr=mlFormatDate(r.dateIso,r.mtimeMs);
+    var trackCar=mlEsc(r.track)+' · '+mlEsc(r.car);
+    var laps=r.lapCount||0;
+    var fastest=r.fastestStr||'—';
+    var safeName=mlEsc(r.filename);
+    html+='<tr class="ml-row" data-file="'+safeName+'">';
+    html+='<td>'+dateStr+'</td>';
+    html+='<td>'+trackCar+'</td>';
+    html+='<td>'+laps+'</td>';
+    html+='<td>'+fastest+'</td>';
+    html+='<td><button class="ml-trash" data-file="'+safeName+'" title="Delete">🗑</button></td>';
+    html+='</tr>';
+  }
+  html+='</tbody></table>';
+  view.innerHTML=html;
+  var rowEls=view.querySelectorAll('.ml-row');
+  for(var j=0;j<rowEls.length;j++){
+    rowEls[j].addEventListener('click',function(ev){
+      if(ev.target.classList&&ev.target.classList.contains('ml-trash'))return;
+      var fn=this.getAttribute('data-file');
+      mlLoadLap(fn);
+    });
+  }
+  var trashEls=view.querySelectorAll('.ml-trash');
+  for(var k=0;k<trashEls.length;k++){
+    trashEls[k].addEventListener('click',function(ev){
+      ev.stopPropagation();
+      var fn=this.getAttribute('data-file');
+      mlDeleteLap(fn);
+    });
+  }
+}
+function mlEsc(s){
+  return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});
+}
+function mlFormatDate(iso,mtimeMs){
+  var d=null;
+  if(iso){try{d=new Date(iso);}catch(_){d=null;}}
+  if(!d||isNaN(d.getTime())){if(mtimeMs)d=new Date(mtimeMs);}
+  if(!d||isNaN(d.getTime()))return '—';
+  function pad2(n){return (n<10?'0':'')+n;}
+  return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+' '+pad2(d.getHours())+':'+pad2(d.getMinutes());
+}
+function mlLoadLap(filename){
+  if(!window.primus)return;
+  window.primus.readLap(filename).then(function(data){
+    if(!data||data.error){
+      alert('Could not load lap: '+(data&&data.error?data.error:'unknown error'));
+      return;
+    }
+    if(typeof telLoad==='function'){telLoad(data);showView('telemetry');}
+    else{alert('Telemetry view not ready');}
+  });
+}
+function mlDeleteLap(filename){
+  if(!window.primus)return;
+  if(!confirm('Delete this lap?'))return;
+  window.primus.deleteLap(filename).then(function(res){
+    if(res&&res.error){alert('Delete failed: '+res.error);}
+    initMyLaps();
+  });
+}
 
 // ── Primus Status Bar wiring (sub-project #2) ────────────────────────
 (function () {
