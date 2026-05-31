@@ -54,6 +54,15 @@ export function extractMeta(yaml) {
   return { track, driver, car };
 }
 
+// Session type ('Practice' / 'Lone Qualify' / 'Race' / etc) from YAML.
+// Returns the first SessionType found, or null. Good enough for solo sessions;
+// multi-stint events would need SessionNum matching, deferred until needed.
+export function extractSessionType(yaml) {
+  yaml = yaml || '';
+  const m = yaml.match(/SessionType:\s*(.*)/);
+  return m ? m[1].trim() : null;
+}
+
 // Sector start fractions (0..1) from the session YAML's SplitTimeInfo.
 export function extractSectors(yaml) {
   yaml = yaml || '';
@@ -69,10 +78,11 @@ export function extractSectors(yaml) {
 
 // Group records into laps by the Lap channel. Returns
 // [{lap, startIdx, endIdx, timeSec|null, complete}] in order of appearance.
-// A lap is only "complete" (a real timed lap) if it has a successor AND covers
-// ~the full track distance — this rejects out/in-laps and reset/off laps where
-// the Lap counter ticks over without a full lap being driven.
-function splitLaps(lapArr, timeArr, distArr, trackLen, recordCount) {
+// A lap is only "complete" (a real timed lap) if it has a successor, covers
+// ~the full track distance, AND neither starts nor ends on pit road — this
+// rejects out/in-laps and reset/off laps where the Lap counter ticks over
+// without a full clean lap being driven.
+function splitLaps(lapArr, timeArr, distArr, trackLen, recordCount, pitArr) {
   const segs = [];
   let curLap = lapArr ? lapArr[0] : 1;
   let start = 0;
@@ -92,7 +102,9 @@ function splitLaps(lapArr, timeArr, distArr, trackLen, recordCount) {
       timeSec = timeArr[next.startIdx] - timeArr[s.startIdx];
       const span = distArr ? (distArr[s.endIdx] - distArr[s.startIdx]) : trackLen;
       const fullDistance = !trackLen || span >= 0.85 * trackLen;
-      complete = timeSec > 0 && fullDistance;
+      const onPitAtStart = pitArr ? !!pitArr[s.startIdx] : false;
+      const onPitAtEnd = pitArr ? !!pitArr[s.endIdx] : false;
+      complete = timeSec > 0 && fullDistance && !onPitAtStart && !onPitAtEnd;
     }
     return { ...s, timeSec, complete };
   });
@@ -161,9 +173,10 @@ function prepare(buf) {
   const timeArr = ibt.getVar('SessionTime');
   if (!lapArr) throw new Error('No lap data found in file (missing Lap channel).');
   const distVar = ibt.getVar('LapDist');
+  const pitVar = ibt.getVar('OnPitRoad');
   let trackLen = 0;
   if (distVar) for (let i = 0; i < distVar.length; i++) if (distVar[i] > trackLen) trackLen = distVar[i];
-  const laps = splitLaps(lapArr, timeArr, distVar, trackLen, n);
+  const laps = splitLaps(lapArr, timeArr, distVar, trackLen, n, pitVar);
   const meta = extractMeta(ibt.sessionYaml);
   return { ibt, laps, meta, timeArr, distVar };
 }
@@ -211,7 +224,7 @@ export function convertSession(buf) {
 
   const json = {
     format: 'primus-telemetry-v2',
-    meta: { car: meta.car, track: meta.track, driver: meta.driver, date: new Date().toISOString(), sectorsPct: extractSectors(ibt.sessionYaml) },
+    meta: { car: meta.car, track: meta.track, driver: meta.driver, date: new Date().toISOString(), session: extractSessionType(ibt.sessionYaml), sectorsPct: extractSectors(ibt.sessionYaml) },
     laps: lapObjs,
   };
   const lapsOut = lapObjs.map((l) => ({ lap: l.lap, timeStr: l.lapTime, complete: l.complete }));
