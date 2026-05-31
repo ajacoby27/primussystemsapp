@@ -44,12 +44,15 @@ export function parseLapMetadata(filename, mtimeMs, jsonText) {
   const obj = JSON.parse(jsonText); // caller catches on invalid JSON
   const meta = (obj && obj.meta) || {};
   const laps = Array.isArray(obj && obj.laps) ? obj.laps : [];
+  // Skip lap 0 (out-lap from pit) and lap 1 (warmup / rolling-start). They
+  // skew the "fastest lap" picture because cold tyres, traffic, or partial
+  // distance make them either unrealistically slow or unrealistically fast.
   const completeTimes = [];
   for (const lap of laps) {
-    if (lap && lap.complete && typeof lap.lapTime === 'string') {
-      const t = parseLapTime(lap.lapTime);
-      if (t !== null) completeTimes.push(t);
-    }
+    if (!lap || !lap.complete || typeof lap.lapTime !== 'string') continue;
+    if (lap.lap === 0 || lap.lap === 1) continue;
+    const t = parseLapTime(lap.lapTime);
+    if (t !== null) completeTimes.push(t);
   }
   // Pick the fastest lap, ignoring pathologically-fast partial laps caused
   // by mid-session track resets — those show up as times far below the rest
