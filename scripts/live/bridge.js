@@ -3,10 +3,12 @@
 // { t, thr, brk, onTrack } frames on ws://127.0.0.1:8088 at ~60 Hz.
 // Run with:  node scripts/live/bridge.js   (or  npm run live)
 //
-// Wire format (same as mock-bridge.js):
-//   status frame:    { kind: 'status',  iracing: bool, onTrack: bool }
+// Wire format:
+//   status frame:    { kind: 'status',   iracing: bool, onTrack: bool }
 //   telemetry frame: { t: ms, thr: 0-1, brk: 0-1, onTrack: true }
-//   weather frame:   { kind: 'weather', windSpeed: m/s, windDir: rad } — every ~5 s
+//   weather frame:   { kind: 'weather',  windSpeed: m/s, windDir: rad } — every ~5 s
+//   roster frame:    { kind: 'roster',   myCarIdx, estLapTime, drivers: [...] } — on connect / new clients
+//   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime}] } — every 500 ms
 import { WebSocketServer } from 'ws';
 import { IRSDK, VARS } from '@emiliosp/node-iracing-sdk';
 
@@ -24,7 +26,48 @@ function broadcast(obj) {
 let iracingConnected = false;
 let onTrack = false;
 let retrying = false;
-let lastWeather = null; // { windSpeed, windDir } — cached so reconnecting clients get it
+let lastWeather = null;   // { windSpeed, windDir } — cached so reconnecting clients get it
+let lastRoster = null;    // { kind:'roster', myCarIdx, estLapTime, drivers }
+let lastRelative = null;  // { kind:'relative', cars }
+let relativeInterval = null;
+
+function ymlField(block, key) {
+  const m = block.match(new RegExp('\\n\\s*' + key + ':\\s*(.*)'));
+  return m ? m[1].trim() : null;
+}
+
+function buildRosterFromSessionInfo(yamlOrObj, playerCarIdx, estLapTime) {
+  let yaml;
+  if (typeof yamlOrObj === 'string') yaml = yamlOrObj;
+  else if (yamlOrObj && typeof yamlOrObj === 'object') yaml = JSON.stringify(yamlOrObj);
+  else return null;
+  const drivers = [];
+  const blocks = yaml.split(/\n\s*-\s*CarIdx:\s*/).slice(1);
+  for (const b of blocks) {
+    const idx = parseInt(b, 10);
+    if (!Number.isFinite(idx)) continue;
+    const name    = ymlField(b, 'UserName') || ('CarIdx ' + idx);
+    const number  = ymlField(b, 'CarNumber') || '';
+    const irRaw   = ymlField(b, 'IRating');
+    const iRating = irRaw ? parseInt(irRaw, 10) : 0;
+    const classId = parseInt(ymlField(b, 'CarClassID') || '0', 10);
+    let classColor = ymlField(b, 'CarClassColor') || '';
+    if (/^\d+$/.test(classColor)) {
+      const n = parseInt(classColor, 10) & 0xFFFFFF;
+      classColor = '#' + n.toString(16).padStart(6, '0');
+    } else if (!classColor.startsWith('#')) {
+      classColor = '';
+    }
+    drivers.push({ idx, name, number, iRating, classId, classColor });
+  }
+  if (!drivers.length) return null;
+  return {
+    kind: 'roster',
+    myCarIdx: Number.isFinite(playerCarIdx) ? playerCarIdx : 0,
+    estLapTime: Number.isFinite(estLapTime) && estLapTime > 0 ? estLapTime : 90,
+    drivers,
+  };
+}
 function pushStatus() {
   broadcast({ kind: 'status', iracing: iracingConnected, onTrack });
 }
@@ -40,12 +83,61 @@ function pushWeather() {
   } catch (_) { /* ignore — telemetry loop will surface disconnects */ }
 }
 
+function pushRoster() {
+  if (!ir) return;
+  try {
+    const info = ir.getSessionInfo ? ir.getSessionInfo() : null;
+    if (!info) return;
+    const playerCarIdx = ir.get(VARS.PLAYER_CAR_IDX)[0];
+    const lbl = ir.get(VARS.LAP_BEST_LAP_TIME);
+    const estLapTime = lbl && typeof lbl[0] === 'number' && lbl[0] > 0 ? lbl[0] : 90;
+    const frame = buildRosterFromSessionInfo(info, playerCarIdx, estLapTime);
+    if (!frame) return;
+    lastRoster = frame;
+    broadcast(frame);
+  } catch (err) {
+    console.warn('[bridge] roster build failed:', err.message);
+  }
+}
+
+function pushRelative() {
+  if (!ir) return;
+  try {
+    const lapDistPct = ir.get(VARS.CAR_IDX_LAP_DIST_PCT) || [];
+    const lap        = ir.get(VARS.CAR_IDX_LAP) || [];
+    const inPit      = ir.get(VARS.CAR_IDX_ON_PIT_ROAD) || [];
+    const pos        = ir.get(VARS.CAR_IDX_POSITION) || [];
+    const estTime    = ir.get(VARS.CAR_IDX_EST_TIME) || [];
+    const cars = [];
+    const len = Math.max(lapDistPct.length, lap.length, pos.length, estTime.length);
+    for (let i = 0; i < len; i++) {
+      const dp = lapDistPct[i];
+      const et = estTime[i];
+      if (typeof dp !== 'number' || dp < 0) continue;
+      if (typeof et !== 'number' || et === 0) continue;
+      cars.push({
+        idx: i,
+        pos: typeof pos[i] === 'number' ? pos[i] : 0,
+        lap: typeof lap[i] === 'number' ? lap[i] : 0,
+        lapDistPct: dp,
+        inPit: !!inPit[i],
+        estTime: et,
+      });
+    }
+    const frame = { kind: 'relative', cars };
+    lastRelative = frame;
+    broadcast(frame);
+  } catch (_) { /* ignore — telemetry loop will surface disconnects */ }
+}
+
 wss.on('connection', (ws) => {
   clients.add(ws);
   console.log('[bridge] client connected (' + clients.size + ' total)');
-  // Send current status (and last known weather) to the new client immediately
+  // Send current status (and last known weather / roster / relative) to the new client immediately
   ws.send(JSON.stringify({ kind: 'status', iracing: iracingConnected, onTrack }));
-  if (lastWeather) ws.send(JSON.stringify(lastWeather));
+  if (lastWeather)  ws.send(JSON.stringify(lastWeather));
+  if (lastRoster)   ws.send(JSON.stringify(lastRoster));
+  if (lastRelative) ws.send(JSON.stringify(lastRelative));
   ws.on('close', () => {
     clients.delete(ws);
     console.log('[bridge] client gone (' + clients.size + ' total)');
@@ -71,6 +163,9 @@ async function tryConnect() {
     pushStatus();
     pushWeather();
     weatherInterval = setInterval(pushWeather, 5000);
+    pushRoster();
+    pushRelative();
+    relativeInterval = setInterval(pushRelative, 500);
     startTelemetry();
   } catch {
     // iRacing not running yet — try again in 1 s
@@ -104,8 +199,11 @@ function startTelemetry() {
       // iRacing disconnected mid-session
       clearInterval(telemetryInterval);
       telemetryInterval = null;
-      if (weatherInterval) { clearInterval(weatherInterval); weatherInterval = null; }
+      if (weatherInterval)  { clearInterval(weatherInterval);  weatherInterval  = null; }
+      if (relativeInterval) { clearInterval(relativeInterval); relativeInterval = null; }
       lastWeather = null;
+      lastRoster = null;
+      lastRelative = null;
       ir = null;
       iracingConnected = false;
       onTrack = false;
