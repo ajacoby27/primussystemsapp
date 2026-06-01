@@ -5,7 +5,7 @@
 //
 // Wire format:
 //   status frame:    { kind: 'status',   iracing: bool, onTrack: bool }
-//   telemetry frame: { t: ms, thr: 0-1, brk: 0-1, onTrack: true }
+//   telemetry frame: { t: ms, thr: 0-1, brk: 0-1, onTrack: true, yaw: rad }
 //   weather frame:   { kind: 'weather',  windSpeed: m/s, windDir: rad } — every ~500 ms
 //   roster frame:    { kind: 'roster',   myCarIdx, estLapTime, drivers: [...] } — on connect / new clients
 //   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime}] } — every 500 ms
@@ -200,13 +200,16 @@ function startTelemetry() {
 
       const rawThr = ir.get(VARS.THROTTLE)[0];
       const rawBrk = ir.get(VARS.BRAKE)[0];
+      const rawYaw = ir.get(VARS.YAW_NORTH)[0];
       const thr = typeof rawThr === 'number' ? Math.max(0, Math.min(1, rawThr)) : 0;
       const brk = typeof rawBrk === 'number' ? Math.max(0, Math.min(1, rawBrk)) : 0;
+      const yaw = typeof rawYaw === 'number' && Number.isFinite(rawYaw) ? rawYaw : 0;
 
       broadcast({
         t: Date.now(),
         thr: Math.round(thr * 100) / 100,
         brk: Math.round(brk * 100) / 100,
+        yaw: Math.round(yaw * 1000) / 1000,
         onTrack: true,
       });
     } catch (err) {
