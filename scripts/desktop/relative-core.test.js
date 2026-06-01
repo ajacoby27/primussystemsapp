@@ -71,20 +71,21 @@ test('computeRelativeRows returns fewer rows when fewer cars exist (no padding)'
   assert.strictEqual(rows.find((r) => r.where === 'self').idx, 1);
 });
 
-test('computeRelativeRows: smaller estTime than me = ahead (positive gap)', () => {
-  // iRacing semantics: CarIdxEstTime is time-to-S/F. A car AHEAD will cross
-  // sooner → smaller estTime. With gap = me.estTime - other.estTime, that
-  // produces a POSITIVE gap.
+test('computeRelativeRows: larger estTime than me = ahead (positive gap)', () => {
+  // iRacing semantics: CarIdxEstTime is the predicted time to reach the
+  // car's current track location, so a car further around the lap has a
+  // LARGER estTime. With gap = other.estTime - me.estTime, that produces
+  // a POSITIVE gap for cars ahead.
   const cars = [
     { idx: 1, estTime: 50 },           // me
-    { idx: 2, estTime: 40 },           // ahead — smaller estTime
-    { idx: 3, estTime: 60 },           // behind — larger estTime
+    { idx: 2, estTime: 60 },           // ahead — larger estTime
+    { idx: 3, estTime: 40 },           // behind — smaller estTime
   ];
   const rows = computeRelativeRows(cars, 1, 90, 5, 5);
   const car2 = rows.find((r) => r.idx === 2);
   const car3 = rows.find((r) => r.idx === 3);
-  assert.strictEqual(car2.where, 'ahead', 'car with smaller estTime should be ahead');
+  assert.strictEqual(car2.where, 'ahead', 'car with larger estTime should be ahead');
   assert.ok(car2.gap > 0, 'ahead gap should be positive');
-  assert.strictEqual(car3.where, 'behind', 'car with larger estTime should be behind');
+  assert.strictEqual(car3.where, 'behind', 'car with smaller estTime should be behind');
   assert.ok(car3.gap < 0, 'behind gap should be negative');
 });

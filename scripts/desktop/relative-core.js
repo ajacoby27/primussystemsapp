@@ -15,13 +15,14 @@ export function normalizeGap(gap, lapTime) {
 export function computeRelativeRows(cars, myCarIdx, lapTime, before = 5, after = 5) {
   const me = cars.find((c) => c.idx === myCarIdx);
   if (!me) return [];
-  // iRacing's CarIdxEstTime is the predicted time to cross the start/finish
-  // line. A car AHEAD on track will reach S/F sooner → smaller estTime.
-  //   gap = me.estTime - other.estTime
-  //   gap > 0  → other will arrive sooner → they're ahead → +
-  //   gap < 0  → other will arrive later  → they're behind → -
+  // iRacing's CarIdxEstTime is "time to reach current location on track" —
+  // it's a function of lap distance. A car AHEAD on track has driven further
+  // around the lap so its estTime is LARGER, not smaller.
+  //   gap = other.estTime - me.estTime
+  //   gap > 0  → other has driven further this lap → they're ahead → +
+  //   gap < 0  → other is behind me on track       → they're behind → -
   const enriched = cars.map((c) => {
-    const gap = normalizeGap(me.estTime - c.estTime, lapTime);
+    const gap = normalizeGap(c.estTime - me.estTime, lapTime);
     let where;
     if (c.idx === myCarIdx) where = 'self';
     else if (gap > 0) where = 'ahead';

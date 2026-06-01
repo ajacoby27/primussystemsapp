@@ -181,10 +181,11 @@ function computeRelativeRows(cars,myCarIdx,lapTime,before,after){
   var me=null;
   for(var i=0;i<cars.length;i++)if(cars[i].idx===myCarIdx){me=cars[i];break;}
   if(!me)return [];
-  // gap = me.estTime - other.estTime: smaller estTime means closer to S/F
-  // (i.e. AHEAD on track), so a positive gap = ahead, negative = behind.
+  // gap = other.estTime - me.estTime: CarIdxEstTime is the time to reach
+  // the car's current track location, so a car AHEAD has driven further
+  // and has a LARGER estTime. Positive gap = ahead, negative = behind.
   var enriched=cars.map(function(c){
-    var gap=normalizeGap(me.estTime-c.estTime,lapTime);
+    var gap=normalizeGap(c.estTime-me.estTime,lapTime);
     var where=c.idx===myCarIdx?'self':(gap>0?'ahead':'behind');
     return {idx:c.idx,gap:gap,where:where};
   });
