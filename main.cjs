@@ -2,7 +2,7 @@
 // Electron main process for Primus Systems.
 // Sub-project #2: auto-spawn the bridge + watcher as managed children,
 // route their logs to %APPDATA%/Primus/logs/, surface health via IPC.
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, globalShortcut, screen } = require('electron');
 const { fork } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -16,10 +16,12 @@ const CHILDREN = {
 let supervisorCore = null;
 let logWriter = null;
 let lapsLibrary = null;
+let overlayState = null;
 const helpersReady = (async () => {
   supervisorCore = await import('./scripts/desktop/supervisor-core.js');
   logWriter      = await import('./scripts/desktop/log-writer.js');
   lapsLibrary    = await import('./scripts/desktop/laps-library.js');
+  overlayState   = await import('./scripts/desktop/overlay-state.js');
 })();
 
 const LOGS_DIR = path.join(app.getPath('userData'), 'logs');
@@ -179,6 +181,8 @@ function stopAllSupervisors() {
 async function gracefulQuit() {
   if (isQuitting) return;
   isQuitting = true;
+  globalShortcut.unregisterAll();
+  closeAllOverlays();
   await stopAllSupervisors();
   app.exit(0);
 }
@@ -273,11 +277,158 @@ ipcMain.handle('primus:deleteLap', async (_event, filename) => {
   }
 });
 
+// ── Overlay manager (sub-project #4) ───────────────────────────────────
+const overlays = {};        // name -> BrowserWindow
+let overlayEditMode = false;
+
+function overlayStateFile() {
+  return path.join(app.getPath('userData'), 'overlay-state.json');
+}
+
+function loadOverlayState() {
+  if (!overlayState) return {};
+  try {
+    const text = fs.readFileSync(overlayStateFile(), 'utf8');
+    return overlayState.loadAll(text);
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveOverlayState(stateMap) {
+  if (!overlayState) return;
+  try {
+    fs.writeFileSync(overlayStateFile(), overlayState.serialise(stateMap));
+  } catch (err) {
+    console.warn('[overlay] could not save state:', err.message);
+  }
+}
+
+function applyEditModeToWindow(win) {
+  if (!win || win.isDestroyed()) return;
+  win.setIgnoreMouseEvents(!overlayEditMode, { forward: true });
+  win.webContents.send('overlay:editMode', overlayEditMode);
+}
+
+function setOverlayEditMode(on) {
+  overlayEditMode = !!on;
+  for (const w of Object.values(overlays)) applyEditModeToWindow(w);
+  return overlayEditMode;
+}
+
+function openOverlay(name) {
+  if (!overlayState) return false;
+  if (overlays[name] && !overlays[name].isDestroyed()) {
+    overlays[name].focus();
+    return true;
+  }
+  const all = loadOverlayState();
+  const def = overlayState.defaultFor(name);
+  const saved = all[name] ? { ...def, ...all[name] } : def;
+  const display = screen.getPrimaryDisplay().workArea;
+  const clamped = overlayState.clampToScreen(saved, display);
+
+  // Pick an initial position when none was saved (top-right corner).
+  let x = clamped.x;
+  let y = clamped.y;
+  if (x === null) x = display.x + display.width - clamped.w - 60;
+  if (y === null) y = display.y + 60;
+
+  const win = new BrowserWindow({
+    x, y,
+    width: clamped.w,
+    height: clamped.h,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    alwaysOnTop: true,
+    hasShadow: false,
+    resizable: true,
+    skipTaskbar: true,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      preload: path.join(__dirname, 'overlay-preload.cjs'),
+    },
+  });
+  win.setAlwaysOnTop(true, 'screen-saver');
+
+  let saveTimer = null;
+  const queueSave = () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      if (win.isDestroyed()) return;
+      const bounds = win.getBounds();
+      const state = loadOverlayState();
+      state[name] = { x: bounds.x, y: bounds.y, w: bounds.width, h: bounds.height };
+      saveOverlayState(state);
+    }, 500);
+  };
+  win.on('move', queueSave);
+  win.on('resize', queueSave);
+
+  win.on('closed', () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    delete overlays[name];
+  });
+
+  win.loadFile(path.join(__dirname, 'widgets', name + '.html'));
+  win.webContents.on('did-finish-load', () => applyEditModeToWindow(win));
+
+  overlays[name] = win;
+  return true;
+}
+
+function closeOverlay(name) {
+  const w = overlays[name];
+  if (w && !w.isDestroyed()) w.destroy();
+}
+
+ipcMain.handle('primus:openOverlay', async (_event, name) => {
+  return openOverlay(name);
+});
+
+ipcMain.handle('primus:closeOverlay', async (_event, name) => {
+  closeOverlay(name);
+  return true;
+});
+
+ipcMain.handle('primus:setOverlayEditMode', async (_event, on) => {
+  return setOverlayEditMode(on);
+});
+
+ipcMain.handle('primus:overlayIsOpen', async (_event, name) => {
+  return !!(overlays[name] && !overlays[name].isDestroyed());
+});
+
+ipcMain.handle('primus:overlayEditMode', async () => overlayEditMode);
+
+ipcMain.on('primus:overlayCloseSelf', (event) => {
+  const senderWin = BrowserWindow.fromWebContents(event.sender);
+  for (const [name, w] of Object.entries(overlays)) {
+    if (w === senderWin) closeOverlay(name);
+  }
+});
+
+function registerOverlayHotkey() {
+  const ok = globalShortcut.register('CommandOrControl+Shift+O', () => {
+    setOverlayEditMode(!overlayEditMode);
+  });
+  if (!ok) console.warn('[overlay] could not register Ctrl+Shift+O — may be in use by another app');
+}
+
+function closeAllOverlays() {
+  for (const name of Object.keys(overlays)) closeOverlay(name);
+}
+
 app.whenReady().then(async () => {
   await helpersReady;
   ensureLogsDir();
   createMainWindow();
   startSupervisors();
+  registerOverlayHotkey();
 });
 
 app.on('window-all-closed', () => {
