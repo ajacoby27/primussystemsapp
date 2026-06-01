@@ -382,6 +382,29 @@ body { padding-bottom: 24px; }
   letter-spacing: 0.5px;
   margin: 0 0 1.25rem 0;
 }
+
+/* ── Overlay controls in Live view (sub-project #4) ─────────────────── */
+.overlay-controls {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 18px 0;
+  flex-wrap: wrap;
+}
+.overlay-controls button {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--txt);
+  background: var(--s1);
+  border: 1px solid var(--b1);
+  border-radius: 3px;
+  cursor: pointer;
+  padding: 8px 14px;
+  transition: 0.15s;
+}
+.overlay-controls button:hover { border-color: var(--acc); color: var(--acc); }
+.overlay-controls button.active { background: rgba(167, 139, 250, 0.15); border-color: var(--acc); color: var(--acc); }
 </style>
 </head>
 <body>
@@ -10718,11 +10741,16 @@ function initLive(){
     host.innerHTML='<div class="ptitle">Live</div>'
       +'<div class="psub">Live throttle / brake from iRacing. Start <b>live-bridge.bat</b> while you drive; this page connects automatically.</div>'
       +'<div class="live-pill" id="livePill"><span class="dot"></span><span id="livePillT">Bridge offline</span></div>'
+      +'<div class="overlay-controls">'
+      +  '<button id="overlayInputsBtn" onclick="overlayInputsToggle()">Open Inputs overlay</button>'
+      +  '<button id="overlayEditBtn"   onclick="overlayEditToggle()"   style="display:none;">Edit overlay layout</button>'
+      +'</div>'
       +'<div class="live-canvas-wrap"><canvas id="liveCanvas"></canvas></div>'
       +'<div class="psub" style="font-size:0.78rem;color:var(--mut2);">Showing the last ~10 seconds. Throttle in <b style="color:#00cc66">green</b>, brake in <b style="color:#ff5566">red</b>.</div>';
   }
   liveSetStatus('offline','Bridge offline');
   liveConnect();
+  refreshOverlayButtons();
   if(!LIVE._raf)LIVE._raf=requestAnimationFrame(liveDraw);
 }
 function liveSetStatus(s,text){
@@ -10788,6 +10816,42 @@ function liveTeardown(){
   if(LIVE._reconnect){clearTimeout(LIVE._reconnect);LIVE._reconnect=0;}
   if(LIVE.ws){try{LIVE.ws.close();}catch(_){}LIVE.ws=null;}
   LIVE.status='offline';LIVE.buffer=[];LIVE.lastFrame=0;
+}
+
+// ── Overlay controls (sub-project #4) ────────────────────────────────
+function overlayInputsToggle(){
+  if(!window.primus)return;
+  window.primus.overlayIsOpen('inputs').then(function(isOpen){
+    var p=isOpen?window.primus.closeOverlay('inputs'):window.primus.openOverlay('inputs');
+    return Promise.resolve(p).then(refreshOverlayButtons);
+  });
+}
+function overlayEditToggle(){
+  if(!window.primus)return;
+  window.primus.overlayEditMode().then(function(on){
+    return window.primus.setOverlayEditMode(!on);
+  }).then(refreshOverlayButtons);
+}
+function refreshOverlayButtons(){
+  var inputsBtn=document.getElementById('overlayInputsBtn');
+  var editBtn=document.getElementById('overlayEditBtn');
+  if(!inputsBtn||!editBtn)return;
+  if(!window.primus){
+    inputsBtn.style.display='none';
+    editBtn.style.display='none';
+    return;
+  }
+  Promise.all([
+    window.primus.overlayIsOpen('inputs'),
+    window.primus.overlayEditMode(),
+  ]).then(function(arr){
+    var open=arr[0],editMode=arr[1];
+    inputsBtn.textContent=open?'Close Inputs overlay':'Open Inputs overlay';
+    inputsBtn.classList.toggle('active',!!open);
+    editBtn.style.display=open?'inline-block':'none';
+    editBtn.textContent=editMode?'Lock overlay layout':'Edit overlay layout';
+    editBtn.classList.toggle('active',!!editMode);
+  }).catch(function(){});
 }
 
 // ── Back button + view history (sub-project #3.5) ────────────────────
