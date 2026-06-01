@@ -6,7 +6,7 @@
 // Wire format:
 //   status frame:    { kind: 'status',   iracing: bool, onTrack: bool }
 //   telemetry frame: { t: ms, thr: 0-1, brk: 0-1, onTrack: true }
-//   weather frame:   { kind: 'weather',  windSpeed: m/s, windDir: rad } — every ~5 s
+//   weather frame:   { kind: 'weather',  windSpeed: m/s, windDir: rad } — every ~1 s
 //   roster frame:    { kind: 'roster',   myCarIdx, estLapTime, drivers: [...] } — on connect / new clients
 //   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime}] } — every 500 ms
 import { WebSocketServer } from 'ws';
@@ -84,24 +84,33 @@ function pushWeather() {
 }
 
 function pushRoster() {
-  if (!ir) return;
+  if (!ir) return false;
   try {
     const info = ir.getSessionInfo ? ir.getSessionInfo() : null;
-    if (!info) return;
+    if (!info) return false;
     const playerCarIdx = ir.get(VARS.PLAYER_CAR_IDX)[0];
     const lbl = ir.get(VARS.LAP_BEST_LAP_TIME);
     const estLapTime = lbl && typeof lbl[0] === 'number' && lbl[0] > 0 ? lbl[0] : 90;
     const frame = buildRosterFromSessionInfo(info, playerCarIdx, estLapTime);
-    if (!frame) return;
+    if (!frame) return false;
+    const isFirst = !lastRoster;
     lastRoster = frame;
     broadcast(frame);
+    if (isFirst) console.log('[bridge] roster built: ' + frame.drivers.length + ' drivers, myCarIdx=' + frame.myCarIdx);
+    return true;
   } catch (err) {
     console.warn('[bridge] roster build failed:', err.message);
+    return false;
   }
 }
 
 function pushRelative() {
   if (!ir) return;
+  // Retry roster every tick until we have one. getSessionInfo() can be empty
+  // for the first second or two after iRacing connects (the YAML hasn't been
+  // populated yet); without the retry the widget would be stuck "Waiting for
+  // grid…" forever.
+  if (!lastRoster) pushRoster();
   try {
     const lapDistPct = ir.get(VARS.CAR_IDX_LAP_DIST_PCT) || [];
     const lap        = ir.get(VARS.CAR_IDX_LAP) || [];
@@ -162,7 +171,7 @@ async function tryConnect() {
     console.log('[bridge] iRacing connected');
     pushStatus();
     pushWeather();
-    weatherInterval = setInterval(pushWeather, 5000);
+    weatherInterval = setInterval(pushWeather, 1000);
     pushRoster();
     pushRelative();
     relativeInterval = setInterval(pushRelative, 500);
