@@ -8,9 +8,9 @@
     margin: 0; padding: 0;
     width: 100vw; height: 100vh;
     overflow: hidden;
-    background: rgba(8, 12, 22, 0.55);
+    background: rgba(8, 12, 22, 0.62);
     color: #e8e8ee;
-    font-family: 'Segoe UI', sans-serif;
+    font-family: 'Barlow', 'Segoe UI', sans-serif;
     border: 1px solid transparent;
     box-sizing: border-box;
     -webkit-app-region: no-drag;
@@ -46,63 +46,97 @@
     line-height: 1;
   }
   .chrome button:hover { background: rgba(167, 139, 250, 0.35); }
-  .label {
-    position: absolute; top: 6px; left: 8px;
-    font-size: 9px;
-    color: rgba(255, 255, 255, 0.7);
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    z-index: 4;
-  }
   .grid {
     position: absolute;
-    top: 22px; left: 0; right: 0; bottom: 4px;
+    top: 4px; left: 0; right: 0; bottom: 4px;
     overflow: hidden;
   }
   table.rel {
     width: 100%;
     border-collapse: collapse;
-    font-size: 11px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
   }
-  table.rel th {
-    text-align: left;
-    padding: 2px 6px;
-    color: rgba(255, 255, 255, 0.55);
-    font-weight: 500;
-    font-size: 8.5px;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  }
   table.rel td {
-    padding: 3px 6px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    padding: 6px 4px;
     white-space: nowrap;
+    vertical-align: middle;
   }
-  table.rel tr.self td { background: rgba(167, 139, 250, 0.18); font-weight: 600; }
-  table.rel td.cstripe { width: 3px; padding: 0; }
-  table.rel td.pos { text-align: right; width: 18px; color: rgba(255, 255, 255, 0.85); }
-  table.rel td.num { text-align: right; width: 28px; color: rgba(255, 255, 255, 0.75); }
+  table.rel tr.self td {
+    background: rgba(167, 139, 250, 0.16);
+  }
+  table.rel tr.self td.name {
+    color: #fff;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+  }
+  table.rel td.cstripe { width: 4px; padding: 0; }
+  table.rel td.num {
+    text-align: right;
+    width: 42px;
+    color: rgba(255, 255, 255, 0.55);
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    padding-left: 8px;
+  }
   table.rel td.name {
     max-width: 0; width: 100%;
     overflow: hidden; text-overflow: ellipsis;
-    color: #e8e8ee;
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 12px;
+    letter-spacing: 0.2px;
+    padding-left: 6px;
   }
-  table.rel td.ir { text-align: right; width: 36px; color: rgba(255, 255, 255, 0.85); }
-  table.rel td.gap { text-align: right; width: 50px; font-weight: 500; }
-  table.rel td.gap.ahead { color: #00cc66; }
-  table.rel td.gap.behind { color: #ff5566; }
+  table.rel td.irbox {
+    width: 56px;
+    text-align: center;
+    padding-right: 8px;
+  }
+  table.rel td.gap {
+    text-align: right;
+    width: 56px;
+    font-weight: 600;
+    font-family: 'Barlow', 'Segoe UI', sans-serif;
+    font-size: 12.5px;
+    padding-right: 12px;
+    color: rgba(255, 255, 255, 0.85);
+  }
   table.rel td.gap.self { color: #A78BFA; }
+  /* iRating pill — colour by tier (matches Kapps-style convention) */
+  .ir-pill {
+    display: inline-block;
+    min-width: 38px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-family: 'Barlow', 'Segoe UI', sans-serif;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    color: #0e0e14;
+    text-align: center;
+  }
+  .ir-tier-0 { background: #d6534b; }   /* <1k */
+  .ir-tier-1 { background: #e08746; }   /* 1k–2k */
+  .ir-tier-2 { background: #d4c542; color: #0e0e14; } /* 2k–3k */
+  .ir-tier-3 { background: #57c25b; }   /* 3k–4k */
+  .ir-tier-4 { background: #6fdc6f; }   /* 4k–5k */
+  .ir-tier-5 { background: #6fd3e0; }   /* 5k–6k */
+  .ir-tier-6 { background: #b78bff; color: #0e0e14; } /* 6k+ */
+  .ir-tier-empty { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.45); }
   .pit-tag {
     display: inline-block;
-    background: rgba(255, 170, 0, 0.5);
-    color: #1a1a1a;
-    border-radius: 2px;
-    font-size: 7.5px;
-    padding: 0 4px;
-    margin-left: 4px;
-    letter-spacing: 0.1em;
+    background: #e08746;
+    color: #0e0e14;
+    border-radius: 3px;
+    font-family: 'Barlow', 'Segoe UI', sans-serif;
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 5px;
+    margin-left: 6px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    vertical-align: middle;
   }
   .status {
     position: absolute; bottom: 4px; left: 6px;
@@ -130,7 +164,6 @@
     <button id="lockBtn" title="Lock overlay (Ctrl+Shift+O)">&#128274;</button>
     <button id="closeBtn" title="Close overlay">&times;</button>
   </div>
-  <div class="label">Relative</div>
   <div class="grid"><table class="rel" id="relTable"></table></div>
   <div class="status"></div>
 <script>
@@ -170,6 +203,16 @@ function fmtIR(ir){
   if(ir>=1000)return (ir/1000).toFixed(1)+'k';
   return String(ir);
 }
+function irTier(ir){
+  if(!ir||ir<100)return 'empty';
+  if(ir<1000)return 0;
+  if(ir<2000)return 1;
+  if(ir<3000)return 2;
+  if(ir<4000)return 3;
+  if(ir<5000)return 4;
+  if(ir<6000)return 5;
+  return 6;
+}
 function fmtGap(g){
   if(g>=0)return '+'+g.toFixed(1);
   return g.toFixed(1);
@@ -192,29 +235,43 @@ function render(){
   setStatus('live');
   var carsByIdx={};for(var i=0;i<(relative.cars||[]).length;i++){carsByIdx[relative.cars[i].idx]=relative.cars[i];}
   var driversByIdx={};if(roster&&roster.drivers)for(var j=0;j<roster.drivers.length;j++){driversByIdx[roster.drivers[j].idx]=roster.drivers[j];}
-  var html='<thead><tr>'
-    +'<th></th><th>P</th><th>#</th><th>Name</th><th>iR</th><th>Gap</th>'
-    +'</tr></thead><tbody>';
+  var html='<tbody>';
   for(var k=0;k<rows.length;k++){
     var r=rows[k];
     var car=carsByIdx[r.idx]||{};
     var drv=driversByIdx[r.idx]||{};
     var classColor=drv.classColor||'#555';
-    var pitTag=car.inPit?'<span class="pit-tag">PIT</span>':'';
-    var name=esc(truncate(drv.name||('CarIdx '+r.idx),14));
+    var pitTag=car.inPit?'<span class="pit-tag">Pit</span>':'';
+    var nameInitial=fmtNameWithInitial(drv.name);
+    var nameStr=esc(truncate(nameInitial||('CarIdx '+r.idx),18));
     var gapStr=r.where==='self'?'&#9733;':fmtGap(r.gap);
-    var gapCls=r.where==='self'?'self':(r.where==='ahead'?'ahead':'behind');
+    var gapCls=r.where==='self'?'self':'';
+    var irRaw=drv.iRating||0;
+    var irText=fmtIR(irRaw);
+    var tier=irTier(irRaw);
+    var irPill=irText
+      ? '<span class="ir-pill ir-tier-'+tier+'">'+esc(irText)+'</span>'
+      : '<span class="ir-pill ir-tier-empty">&mdash;</span>';
+    var numStr=drv.number?'#'+esc(drv.number):'';
     html+='<tr class="'+(r.where==='self'?'self':'')+'">';
     html+=  '<td class="cstripe" style="background:'+esc(classColor)+';"></td>';
-    html+=  '<td class="pos">'+(car.pos||'')+'</td>';
-    html+=  '<td class="num">'+esc(drv.number?'#'+drv.number:'')+'</td>';
-    html+=  '<td class="name">'+name+pitTag+'</td>';
-    html+=  '<td class="ir">'+esc(fmtIR(drv.iRating))+'</td>';
+    html+=  '<td class="num">'+numStr+'</td>';
+    html+=  '<td class="name">'+nameStr+pitTag+'</td>';
+    html+=  '<td class="irbox">'+irPill+'</td>';
     html+=  '<td class="gap '+gapCls+'">'+gapStr+'</td>';
     html+='</tr>';
   }
   html+='</tbody>';
   tbl.innerHTML=html;
+}
+function fmtNameWithInitial(name){
+  if(!name||typeof name!=='string')return name||'';
+  // "Stefan Jacoby" -> "S. Jacoby" (matches the reference layout).
+  var parts=name.trim().split(/\s+/);
+  if(parts.length<2)return name;
+  var first=parts[0];
+  var last=parts.slice(1).join(' ');
+  return first.charAt(0).toUpperCase()+'. '+last;
 }
 function connect(){
   setStatus('bridge-offline');
