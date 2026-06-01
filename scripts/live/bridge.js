@@ -6,7 +6,7 @@
 // Wire format:
 //   status frame:    { kind: 'status',   iracing: bool, onTrack: bool }
 //   telemetry frame: { t: ms, thr: 0-1, brk: 0-1, onTrack: true }
-//   weather frame:   { kind: 'weather',  windSpeed: m/s, windDir: rad } — every ~1 s
+//   weather frame:   { kind: 'weather',  windSpeed: m/s, windDir: rad } — every ~500 ms
 //   roster frame:    { kind: 'roster',   myCarIdx, estLapTime, drivers: [...] } — on connect / new clients
 //   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime}] } — every 500 ms
 import { WebSocketServer } from 'ws';
@@ -171,7 +171,7 @@ async function tryConnect() {
     console.log('[bridge] iRacing connected');
     pushStatus();
     pushWeather();
-    weatherInterval = setInterval(pushWeather, 1000);
+    weatherInterval = setInterval(pushWeather, 500);
     pushRoster();
     pushRelative();
     relativeInterval = setInterval(pushRelative, 500);
