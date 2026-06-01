@@ -32,4 +32,12 @@ contextBridge.exposeInMainWorld('primus', {
     ipcRenderer.on('primus:iracingState', handler);
     return () => ipcRenderer.removeListener('primus:iracingState', handler);
   },
+  // Units preference (metric / imperial).
+  getUnits: () => ipcRenderer.invoke('primus:getUnits'),
+  setUnits: (u) => ipcRenderer.invoke('primus:setUnits', u),
+  onUnitsChange: (cb) => {
+    const handler = (_event, u) => cb(u);
+    ipcRenderer.on('primus:units', handler);
+    return () => ipcRenderer.removeListener('primus:units', handler);
+  },
 });

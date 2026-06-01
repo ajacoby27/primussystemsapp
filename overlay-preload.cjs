@@ -17,4 +17,12 @@ contextBridge.exposeInMainWorld('primusOverlay', {
   setEditMode: (on) => ipcRenderer.invoke('primus:setOverlayEditMode', !!on),
   // Ask main to destroy this overlay window. Used by the corner close icon.
   close: () => ipcRenderer.send('primus:overlayCloseSelf'),
+  // Units preference (metric / imperial). Read once on init + subscribe to
+  // changes so widgets re-render when the user flips the toggle in Primus.
+  getUnits: () => ipcRenderer.invoke('primus:getUnits'),
+  onUnitsChange: (cb) => {
+    const handler = (_event, u) => cb(u);
+    ipcRenderer.on('primus:units', handler);
+    return () => ipcRenderer.removeListener('primus:units', handler);
+  },
 });

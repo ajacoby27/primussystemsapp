@@ -8606,9 +8606,12 @@ function fmtTemp(celsius){
   return celsius+'°C';
 }
 
-function setUnits(u){
+function setUnits(u,fromRemote){
   currentUnits=u;
   document.querySelectorAll('#unitToggle .pill').forEach(function(p){p.classList.toggle('on',p.dataset.val===u);});
+  if(!fromRemote&&window.primus&&typeof window.primus.setUnits==='function'){
+    window.primus.setUnits(u);
+  }
   // update track temp display
   var slider=document.getElementById('trackTemp');
   if(slider){
@@ -11034,6 +11037,15 @@ function updateBackBtn(){
   var btn=document.getElementById('backBtn');
   if(!btn)return;
   btn.style.display=_navHistory.length?'inline-block':'none';
+}
+
+// Pull persisted units preference from main (if running in Electron) and
+// subscribe to cross-window changes so the pill stays in sync.
+if(window.primus&&typeof window.primus.getUnits==='function'){
+  window.primus.getUnits().then(function(u){setUnits(u||'metric',true);});
+  if(typeof window.primus.onUnitsChange==='function'){
+    window.primus.onUnitsChange(function(u){setUnits(u||'metric',true);});
+  }
 }
 
 // Show the welcome landing page on first load.

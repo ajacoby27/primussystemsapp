@@ -139,12 +139,12 @@
   <div class="label">Wind</div>
   <div class="face">
     <div class="dial"><div class="arrow" id="windArrow"></div></div>
-    <div class="readout"><span class="val" id="windVal">&mdash;</span><span class="unit">mph</span></div>
+    <div class="readout"><span class="val" id="windVal">&mdash;</span><span class="unit" id="windUnit">mph</span></div>
     <div class="compass" id="windCompass">&mdash;</div>
   </div>
   <div class="status"></div>
 <script>
-var STATE={ws:null,_reconnect:0,haveData:false};
+var STATE={ws:null,_reconnect:0,haveData:false,units:'metric',lastWind:null};
 function setStatus(cls){
   document.body.classList.remove('bridge-offline','waiting','live','no-data');
   if(cls)document.body.classList.add(cls);
@@ -157,13 +157,21 @@ function compass(degFrom){
 }
 function applyWeather(o){
   if(typeof o.windSpeed!=='number'||typeof o.windDir!=='number')return;
-  var mph=o.windSpeed*2.23694;
-  var degFrom=(o.windDir*180/Math.PI+360)%360;
-  document.getElementById('windVal').textContent=mph.toFixed(1);
+  STATE.lastWind={ms:o.windSpeed,rad:o.windDir};
+  renderWind();
+  STATE.haveData=true;
+}
+function renderWind(){
+  if(!STATE.lastWind)return;
+  var ms=STATE.lastWind.ms;
+  var degFrom=(STATE.lastWind.rad*180/Math.PI+360)%360;
+  var imperial=STATE.units==='imperial';
+  var val=imperial?ms*2.23694:ms*3.6;
+  document.getElementById('windVal').textContent=val.toFixed(1);
+  document.getElementById('windUnit').textContent=imperial?'mph':'km/h';
   document.getElementById('windCompass').textContent=compass(degFrom)+' '+Math.round(degFrom)+'°';
   // Arrow shows where wind is blowing TOWARDS (opposite of from-direction)
   document.getElementById('windArrow').style.transform='translate(-50%,-100%) rotate('+(degFrom+180)+'deg)';
-  STATE.haveData=true;
 }
 function connect(){
   setStatus('bridge-offline');
@@ -190,6 +198,12 @@ function scheduleReconnect(){
 }
 if(window.primusOverlay&&typeof window.primusOverlay.onEditMode==='function'){
   window.primusOverlay.onEditMode(function(on){document.body.classList.toggle('edit',!!on);});
+}
+if(window.primusOverlay&&typeof window.primusOverlay.getUnits==='function'){
+  window.primusOverlay.getUnits().then(function(u){STATE.units=u||'metric';renderWind();});
+  if(typeof window.primusOverlay.onUnitsChange==='function'){
+    window.primusOverlay.onUnitsChange(function(u){STATE.units=u||'metric';renderWind();});
+  }
 }
 document.getElementById('lockBtn').addEventListener('click',function(){
   if(window.primusOverlay)window.primusOverlay.setEditMode(false);

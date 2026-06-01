@@ -211,6 +211,7 @@ function createMainWindow() {
   mainWindow.webContents.on('did-finish-load', () => {
     for (const sup of Object.values(supervisors)) pushStatus(sup);
     pushIracingState();
+    mainWindow.webContents.send('primus:units', getUnits());
   });
 
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
@@ -380,7 +381,10 @@ function openOverlay(name) {
   });
 
   win.loadFile(path.join(__dirname, 'widgets', name + '.html'));
-  win.webContents.on('did-finish-load', () => applyEditModeToWindow(win));
+  win.webContents.on('did-finish-load', () => {
+    applyEditModeToWindow(win);
+    win.webContents.send('primus:units', getUnits());
+  });
 
   overlays[name] = win;
   return true;
@@ -501,6 +505,31 @@ ipcMain.handle('primus:setOverlayEnabled', async (_event, name, on) => {
 ipcMain.handle('primus:overlayEnabled', async (_event, name) => isOverlayEnabled(name));
 
 ipcMain.handle('primus:iracingState', async () => iracingActive);
+
+// ── Units preference (metric vs imperial) ──────────────────────────────
+function getUnits() {
+  const state = loadOverlayState();
+  return (state && state._units === 'imperial') ? 'imperial' : 'metric';
+}
+
+function broadcastUnits(units) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('primus:units', units);
+  }
+  for (const w of Object.values(overlays)) {
+    if (w && !w.isDestroyed()) w.webContents.send('primus:units', units);
+  }
+}
+
+ipcMain.handle('primus:getUnits', async () => getUnits());
+ipcMain.handle('primus:setUnits', async (_event, u) => {
+  const next = u === 'imperial' ? 'imperial' : 'metric';
+  const state = loadOverlayState();
+  state._units = next;
+  saveOverlayState(state);
+  broadcastUnits(next);
+  return next;
+});
 
 app.whenReady().then(async () => {
   await helpersReady;
