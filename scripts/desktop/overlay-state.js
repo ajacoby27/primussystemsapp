@@ -4,10 +4,11 @@
 // Consumed by main.cjs via dynamic import.
 
 export const DEFAULTS = {
-  inputs: { x: null, y: null, w: 400, h: 220 },
-  wind:   { x: null, y: null, w: 170, h: 170 },
-  // Future widgets (standings / relative / fuel) will be added here in
-  // their own sub-projects.
+  inputs:   { x: null, y: null, w: 400, h: 220 },
+  wind:     { x: null, y: null, w: 170, h: 170 },
+  relative: { x: null, y: null, w: 420, h: 280 },
+  // Future widgets (standings / fuel) will be added here in their own
+  // sub-projects.
 };
 
 const GENERIC_DEFAULT = { x: null, y: null, w: 300, h: 200 };

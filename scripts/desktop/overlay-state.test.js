@@ -19,6 +19,12 @@ test('DEFAULTS contains the Wind widget', () => {
   assert.ok(DEFAULTS.wind.w > 0 && DEFAULTS.wind.h > 0);
 });
 
+test('DEFAULTS contains the Relative widget at 420x280', () => {
+  assert.ok(DEFAULTS.relative);
+  assert.strictEqual(DEFAULTS.relative.w, 420);
+  assert.strictEqual(DEFAULTS.relative.h, 280);
+});
+
 test('defaultFor("inputs") returns the inputs default', () => {
   const d = defaultFor('inputs');
   assert.strictEqual(d.w, 400);
