@@ -10860,8 +10860,9 @@ function initLive(){
   renderOverlayList();
 }
 var OVERLAYS_AVAILABLE = [
-  { name: 'inputs', title: 'Inputs', subtitle: 'Throttle (green) + brake (red) rolling trace, last ~10 seconds.' },
-  { name: 'wind',   title: 'Wind',   subtitle: 'Live wind speed (mph) and direction compass from iRacing.' }
+  { name: 'inputs',   title: 'Inputs',   subtitle: 'Throttle (green) + brake (red) rolling trace, last ~10 seconds.' },
+  { name: 'wind',     title: 'Wind',     subtitle: 'Live wind speed and direction compass from iRacing.' },
+  { name: 'relative', title: 'Relative', subtitle: 'Drivers 5 ahead + 5 behind on track, with gap, iRating, and pit status.' }
 ];
 function renderOverlayList(){
   var list=document.getElementById('overlayList');
