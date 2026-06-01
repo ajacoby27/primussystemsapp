@@ -52,11 +52,25 @@ function buildRoster(driverInfo) {
     } else if (typeof ccc === 'string' && ccc.startsWith('#')) {
       classColor = ccc;
     }
+    // License color (iRacing's official R/D/C/B/A/Pro tier color) — used as
+    // the iRating pill background in the widget. Stored as a decimal int in
+    // the YAML; convert to #RRGGBB.
+    let licColor = '';
+    if (typeof d.LicColor === 'number') {
+      licColor = '#' + (d.LicColor & 0xFFFFFF).toString(16).padStart(6, '0');
+    } else if (typeof d.LicColor === 'string' && /^\d+$/.test(d.LicColor)) {
+      licColor = '#' + (parseInt(d.LicColor, 10) & 0xFFFFFF).toString(16).padStart(6, '0');
+    } else if (typeof d.LicColor === 'string' && d.LicColor.startsWith('#')) {
+      licColor = d.LicColor;
+    }
     drivers.push({
       idx: d.CarIdx,
       name: typeof d.UserName === 'string' && d.UserName ? d.UserName : ('CarIdx ' + d.CarIdx),
       number: d.CarNumber != null ? String(d.CarNumber) : '',
       iRating: typeof d.IRating === 'number' ? d.IRating : 0,
+      licString: typeof d.LicString === 'string' ? d.LicString : '',
+      licLevel: typeof d.LicLevel === 'number' ? d.LicLevel : 0,
+      licColor,
       classId: typeof d.CarClassID === 'number' ? d.CarClassID : 0,
       classColor,
     });
