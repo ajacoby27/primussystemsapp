@@ -6,6 +6,7 @@ const { app, BrowserWindow, ipcMain, shell, globalShortcut, screen } = require('
 const { fork } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const { WebSocket } = require('ws');
 
 const CHILDREN = {
   bridge:  { script: path.join(__dirname, 'scripts', 'live',      'bridge.js') },
@@ -209,6 +210,7 @@ function createMainWindow() {
   // bar reflects reality after F5 / DevTools reload.
   mainWindow.webContents.on('did-finish-load', () => {
     for (const sup of Object.values(supervisors)) pushStatus(sup);
+    pushIracingState();
   });
 
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
@@ -280,6 +282,9 @@ ipcMain.handle('primus:deleteLap', async (_event, filename) => {
 // ── Overlay manager (sub-project #4) ───────────────────────────────────
 const overlays = {};        // name -> BrowserWindow
 let overlayEditMode = false;
+let iracingActive = false;  // last known iRacing presence from the bridge
+let bridgeWs = null;
+let bridgeReconnectTimer = null;
 
 function overlayStateFile() {
   return path.join(app.getPath('userData'), 'overlay-state.json');
@@ -423,12 +428,87 @@ function closeAllOverlays() {
   for (const name of Object.keys(overlays)) closeOverlay(name);
 }
 
+// ── Enabled-pref + iRacing-aware auto open/close ───────────────────────
+function isOverlayEnabled(name) {
+  const state = loadOverlayState();
+  return !!(state && state._enabled && state._enabled[name]);
+}
+
+function setOverlayEnabledPref(name, on) {
+  const state = loadOverlayState();
+  if (!state._enabled) state._enabled = {};
+  state._enabled[name] = !!on;
+  saveOverlayState(state);
+}
+
+function openAllEnabledOverlays() {
+  const state = loadOverlayState();
+  if (!state || !state._enabled) return;
+  for (const name of Object.keys(state._enabled)) {
+    if (state._enabled[name]) openOverlay(name);
+  }
+}
+
+function pushIracingState() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send('primus:iracingState', { iracing: iracingActive });
+}
+
+function setIracingActive(on) {
+  if (iracingActive === !!on) return;
+  iracingActive = !!on;
+  pushIracingState();
+  if (iracingActive) openAllEnabledOverlays();
+  else closeAllOverlays();
+}
+
+function connectToBridge() {
+  if (bridgeWs) return;
+  let ws;
+  try { ws = new WebSocket('ws://127.0.0.1:8088'); }
+  catch (_) { scheduleBridgeReconnect(); return; }
+  bridgeWs = ws;
+  ws.on('message', (data) => {
+    let o;
+    try { o = JSON.parse(String(data)); } catch (_) { return; }
+    if (o && o.kind === 'status') setIracingActive(!!o.iracing);
+    else if (o && typeof o.onTrack === 'boolean') setIracingActive(true);
+  });
+  ws.on('close', () => {
+    if (bridgeWs !== ws) return;
+    bridgeWs = null;
+    setIracingActive(false);
+    scheduleBridgeReconnect();
+  });
+  ws.on('error', () => { try { ws.close(); } catch (_) {} });
+}
+
+function scheduleBridgeReconnect() {
+  if (bridgeReconnectTimer) return;
+  bridgeReconnectTimer = setTimeout(() => {
+    bridgeReconnectTimer = null;
+    connectToBridge();
+  }, 2000);
+}
+
+ipcMain.handle('primus:setOverlayEnabled', async (_event, name, on) => {
+  setOverlayEnabledPref(name, on);
+  if (on && iracingActive) openOverlay(name);
+  if (!on) closeOverlay(name);
+  return !!on;
+});
+
+ipcMain.handle('primus:overlayEnabled', async (_event, name) => isOverlayEnabled(name));
+
+ipcMain.handle('primus:iracingState', async () => iracingActive);
+
 app.whenReady().then(async () => {
   await helpersReady;
   ensureLogsDir();
   createMainWindow();
   startSupervisors();
   registerOverlayHotkey();
+  connectToBridge();
 });
 
 app.on('window-all-closed', () => {
