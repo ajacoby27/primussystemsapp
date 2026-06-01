@@ -405,6 +405,116 @@ body { padding-bottom: 24px; }
 }
 .overlay-controls button:hover { border-color: var(--acc); color: var(--acc); }
 .overlay-controls button.active { background: rgba(167, 139, 250, 0.15); border-color: var(--acc); color: var(--acc); }
+
+/* ── Primus Live page: iRacing status + overlay list (sub-project #4.5) ── */
+.live-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--s1);
+  border: 1px solid var(--b1);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.78rem;
+  font-family: 'Barlow Condensed', sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mut2);
+  margin: 8px 0 18px;
+}
+.live-status .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--mut2); }
+.live-status.detected { color: var(--txt); }
+.live-status.detected .dot { background: #00cc66; animation: livepulse 1.5s ease-in-out infinite; }
+.live-status.off .dot { background: var(--mut2); }
+.live-empty { color: var(--mut2); padding: 1rem 0; font-size: 0.85rem; }
+.overlay-list { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.overlay-row {
+  border: 1px solid var(--b1);
+  border-radius: 4px;
+  background: var(--s1);
+  overflow: hidden;
+}
+.overlay-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 16px;
+  cursor: pointer;
+  user-select: none;
+}
+.overlay-row-head:hover { background: rgba(167, 139, 250, 0.04); }
+.overlay-row-title {
+  display: flex; align-items: center; gap: 10px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--txt);
+}
+.overlay-row-title .caret {
+  display: inline-block;
+  width: 10px;
+  font-size: 11px;
+  color: var(--mut2);
+  transform: rotate(0deg);
+  transition: transform 0.15s;
+}
+.overlay-row.open .overlay-row-title .caret { transform: rotate(90deg); }
+.overlay-row-body {
+  display: none;
+  padding: 0 16px 14px 16px;
+  font-size: 0.82rem;
+  color: var(--mut2);
+  line-height: 1.55;
+  border-top: 1px solid var(--b1);
+}
+.overlay-row.open .overlay-row-body { display: block; padding-top: 12px; }
+.overlay-row-body .row-actions { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+.overlay-row-body button {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--txt);
+  background: var(--s2);
+  border: 1px solid var(--b1);
+  border-radius: 3px;
+  cursor: pointer;
+  padding: 6px 12px;
+  transition: 0.15s;
+}
+.overlay-row-body button:hover { border-color: var(--acc); color: var(--acc); }
+.overlay-row-body button.active { background: rgba(167, 139, 250, 0.15); border-color: var(--acc); color: var(--acc); }
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch .slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background: var(--mut);
+  border-radius: 20px;
+  transition: 0.2s;
+}
+.switch .slider::before {
+  position: absolute;
+  content: '';
+  height: 14px;
+  width: 14px;
+  left: 3px;
+  bottom: 3px;
+  background: #fff;
+  border-radius: 50%;
+  transition: 0.2s;
+}
+.switch input:checked + .slider { background: var(--acc); }
+.switch input:checked + .slider::before { transform: translateX(20px); }
 </style>
 </head>
 <body>
@@ -446,7 +556,7 @@ body { padding-bottom: 24px; }
   <div class="nav-item" id="navSetup" onclick="showView('setup')">Setup</div>
   <div class="nav-item" id="navReports" onclick="showView('reports')">Weekly Reports</div>
   <div class="nav-item" id="navTelemetry" onclick="showView('telemetry')">Telemetry</div>
-  <div class="nav-item" id="navLive" onclick="showView('live')">Live</div>
+  <div class="nav-item" id="navLive" onclick="showView('live')">Primus Live</div>
   <div class="nav-item" id="navMyLaps" onclick="showView('mylaps')">My Laps</div>
 </nav>
 <div id="welcomeView" style="display:none;padding:3.2rem 2rem;max-width:860px;margin:0 auto;text-align:center;">
@@ -10738,20 +10848,84 @@ function initLive(){
   var host=document.getElementById('liveView');
   if(!host.dataset.init){
     host.dataset.init='1';
-    host.innerHTML='<div class="ptitle">Live</div>'
-      +'<div class="psub">Live throttle / brake from iRacing. Start <b>live-bridge.bat</b> while you drive; this page connects automatically.</div>'
-      +'<div class="live-pill" id="livePill"><span class="dot"></span><span id="livePillT">Bridge offline</span></div>'
-      +'<div class="overlay-controls">'
-      +  '<button id="overlayInputsBtn" onclick="overlayInputsToggle()">Open Inputs overlay</button>'
-      +  '<button id="overlayEditBtn"   onclick="overlayEditToggle()"   style="display:none;">Edit overlay layout</button>'
-      +'</div>'
-      +'<div class="live-canvas-wrap"><canvas id="liveCanvas"></canvas></div>'
-      +'<div class="psub" style="font-size:0.78rem;color:var(--mut2);">Showing the last ~10 seconds. Throttle in <b style="color:#00cc66">green</b>, brake in <b style="color:#ff5566">red</b>.</div>';
+    host.innerHTML='<div class="ptitle">Primus Live</div>'
+      +'<div class="psub">Pick which overlays appear while you drive. Enabled overlays open automatically when iRacing is detected and close when you quit the sim.</div>'
+      +'<div class="live-status off" id="liveStatus"><span class="dot"></span><span id="liveStatusT">Checking iRacing&hellip;</span></div>'
+      +'<div class="overlay-list" id="overlayList"></div>';
+    initIracingStatus();
   }
-  liveSetStatus('offline','Bridge offline');
-  liveConnect();
+  renderOverlayList();
+}
+var OVERLAYS_AVAILABLE = [
+  { name: 'inputs', title: 'Inputs', subtitle: 'Throttle (green) + brake (red) rolling trace, last ~10 seconds.' }
+];
+function renderOverlayList(){
+  var list=document.getElementById('overlayList');
+  if(!list)return;
+  if(!window.primus){
+    list.innerHTML='<div class="live-empty">Overlays require the desktop app.</div>';
+    return;
+  }
+  var html='';
+  for(var i=0;i<OVERLAYS_AVAILABLE.length;i++){
+    var o=OVERLAYS_AVAILABLE[i];
+    var safe=mlEsc(o.name);
+    html+='<div class="overlay-row" data-name="'+safe+'">';
+    html+=  '<div class="overlay-row-head" onclick="overlayRowToggle(this)">';
+    html+=    '<div class="overlay-row-title"><span class="caret">&#9658;</span>'+mlEsc(o.title)+'</div>';
+    html+=    '<label class="switch" onclick="event.stopPropagation();"><input type="checkbox" id="ov_'+safe+'" onchange="overlayEnabledChange(\''+safe+'\',this.checked)"><span class="slider"></span></label>';
+    html+=  '</div>';
+    html+=  '<div class="overlay-row-body">'+mlEsc(o.subtitle)
+        +    '<div class="row-actions">'
+        +      '<button id="ov_edit_'+safe+'" onclick="overlayEditToggle()">Edit overlay layout</button>'
+        +      '<button id="ov_open_'+safe+'" onclick="overlayManualToggle(\''+safe+'\')">Open now</button>'
+        +    '</div>'
+        +  '</div>';
+    html+='</div>';
+  }
+  list.innerHTML=html;
+  for(var j=0;j<OVERLAYS_AVAILABLE.length;j++){
+    (function(name){
+      window.primus.overlayEnabled(name).then(function(on){
+        var cb=document.getElementById('ov_'+name);
+        if(cb)cb.checked=!!on;
+      });
+    })(OVERLAYS_AVAILABLE[j].name);
+  }
   refreshOverlayButtons();
-  if(!LIVE._raf)LIVE._raf=requestAnimationFrame(liveDraw);
+}
+function overlayRowToggle(headEl){
+  var row=headEl.parentNode;
+  if(row)row.classList.toggle('open');
+}
+function overlayEnabledChange(name,on){
+  if(!window.primus)return;
+  window.primus.setOverlayEnabled(name,on).then(refreshOverlayButtons);
+}
+function overlayManualToggle(name){
+  if(!window.primus)return;
+  window.primus.overlayIsOpen(name).then(function(open){
+    var p=open?window.primus.closeOverlay(name):window.primus.openOverlay(name);
+    return Promise.resolve(p).then(refreshOverlayButtons);
+  });
+}
+function initIracingStatus(){
+  if(!window.primus||!window.primus.onIracingState)return;
+  function update(state){
+    var el=document.getElementById('liveStatus');
+    var t=document.getElementById('liveStatusT');
+    if(!el||!t)return;
+    el.classList.remove('detected','off');
+    if(state&&state.iracing){
+      el.classList.add('detected');
+      t.textContent='iRacing detected';
+    } else {
+      el.classList.add('off');
+      t.textContent='iRacing not detected';
+    }
+  }
+  window.primus.iracingState().then(function(on){update({iracing:on});});
+  window.primus.onIracingState(update);
 }
 function liveSetStatus(s,text){
   LIVE.status=s;
@@ -10818,14 +10992,7 @@ function liveTeardown(){
   LIVE.status='offline';LIVE.buffer=[];LIVE.lastFrame=0;
 }
 
-// ── Overlay controls (sub-project #4) ────────────────────────────────
-function overlayInputsToggle(){
-  if(!window.primus)return;
-  window.primus.overlayIsOpen('inputs').then(function(isOpen){
-    var p=isOpen?window.primus.closeOverlay('inputs'):window.primus.openOverlay('inputs');
-    return Promise.resolve(p).then(refreshOverlayButtons);
-  });
-}
+// ── Overlay controls (sub-project #4 + #4.5) ─────────────────────────
 function overlayEditToggle(){
   if(!window.primus)return;
   window.primus.overlayEditMode().then(function(on){
@@ -10833,25 +11000,27 @@ function overlayEditToggle(){
   }).then(refreshOverlayButtons);
 }
 function refreshOverlayButtons(){
-  var inputsBtn=document.getElementById('overlayInputsBtn');
-  var editBtn=document.getElementById('overlayEditBtn');
-  if(!inputsBtn||!editBtn)return;
-  if(!window.primus){
-    inputsBtn.style.display='none';
-    editBtn.style.display='none';
-    return;
-  }
+  if(!window.primus)return;
   Promise.all([
-    window.primus.overlayIsOpen('inputs'),
     window.primus.overlayEditMode(),
-  ]).then(function(arr){
-    var open=arr[0],editMode=arr[1];
-    inputsBtn.textContent=open?'Close Inputs overlay':'Open Inputs overlay';
-    inputsBtn.classList.toggle('active',!!open);
-    editBtn.style.display=open?'inline-block':'none';
-    editBtn.textContent=editMode?'Lock overlay layout':'Edit overlay layout';
-    editBtn.classList.toggle('active',!!editMode);
-  }).catch(function(){});
+  ].concat(OVERLAYS_AVAILABLE.map(function(o){return window.primus.overlayIsOpen(o.name);})))
+    .then(function(arr){
+      var editMode=arr[0];
+      for(var i=0;i<OVERLAYS_AVAILABLE.length;i++){
+        var name=OVERLAYS_AVAILABLE[i].name;
+        var open=arr[i+1];
+        var openBtn=document.getElementById('ov_open_'+name);
+        var editBtn=document.getElementById('ov_edit_'+name);
+        if(openBtn){
+          openBtn.textContent=open?'Close now':'Open now';
+          openBtn.classList.toggle('active',!!open);
+        }
+        if(editBtn){
+          editBtn.textContent=editMode?'Lock overlay layout':'Edit overlay layout';
+          editBtn.classList.toggle('active',!!editMode);
+        }
+      }
+    }).catch(function(){});
 }
 
 // ── Back button + view history (sub-project #3.5) ────────────────────
