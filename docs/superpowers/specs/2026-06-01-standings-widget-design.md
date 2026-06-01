@@ -43,6 +43,8 @@ scripts/desktop/standings-core.js (pure helpers, unit-tested)
    pickStandingsRows(cars, myCarIdx, leaderCount = 3, neighborCount = 3)
      → returns sorted array of { idx, pos, where: 'leader' | 'self' | 'context',
                                   gapToLeader, separator: boolean }
+   predictIRatingChange(myIR, opponentIRs, myPos, numCars)
+     → returns { delta, expected } estimate (Coxson approximation)
 ```
 
 **Why two existing frames + new per-car fields, not a new "standings" frame:**
@@ -113,7 +115,7 @@ The function returns an array of `{ idx, pos, where, gapToLeader, lastLap, separ
 ## 5. Widget visual layout (default 500 × 290)
 
 ```
-TRACK 26°C    SIM 14:32    LIVE 19:45
+TRACK 26°C    SIM 14:32    LIVE 19:45    iR +12
 ─────────────────────────────────────────────────────────────
 │ P│#  │MFR│ NAME            │ IR  │ LAST     │ GAP    │
 │ 1│#42│MER│ J. Smith         │ 4.4k│ 1:31.456 │   —    │
@@ -131,7 +133,8 @@ TRACK 26°C    SIM 14:32    LIVE 19:45
 
 **Styling:**
 - Background, opacity, highlight color: same CSS-variable plumbing the other widgets use (`--bg-r/g/b`, `--bg-opacity`, `--hl`). Driven by `overlay:config` IPC.
-- Top bar identical to Relative (track / sim / live).
+- Top bar adds an **iR delta** stat (`iR +12` / `iR -8`) to the right of Track / Sim / Live. Colored green for positive, red for negative, grey when the predictor can't compute (no iRating, or no opponents).
+- The iR delta is recomputed on every `relative` frame from the player's iRating (roster), opponents' iRatings (roster), current position (relative.cars), and total car count (`relative.cars.length`).
 - 4 px class-color stripe on each row's left edge (`classColor` from roster).
 - License-colored iRating pill (`licColor` from roster), text auto-flipped between black and white for contrast.
 - 3-letter manufacturer text label (`mfr` from roster).
@@ -153,18 +156,46 @@ TRACK 26°C    SIM 14:32    LIVE 19:45
 
 ```js
 export function pickStandingsRows(cars, myCarIdx, leaderCount = 3, neighborCount = 3) { ... }
+export function predictIRatingChange(myIR, opponentIRs, myPos, numCars) { ... }
 ```
+
+### `pickStandingsRows`
 
 Returns `[{ idx, pos, where, gapToLeader, lastLap, separator }, …]` sorted by `pos` ascending. Empty array if `cars` is empty or no positive-position entries exist.
 
 **Tested behaviours:**
 - Returns top 3 only when `myCarIdx` not in cars.
-- Mid-pack (e.g., P10 in 20 cars): produces 10 unique rows (`P1, P2, P3, P7, P8, P9, P10, P11, P12, P13`), with `separator: true` set on the P7 row (the jump from P3 → P7).
+- Mid-pack (e.g., P10 in 20 cars, default `leaderCount=3`, `neighborCount=3`): produces 10 unique rows (`P1, P2, P3, P7, P8, P9, P10, P11, P12, P13`), with `separator: true` set on the P7 row (the jump from P3 → P7).
 - P1: returns `P1 (self) + P2..P4 (context)` with no separator (the leader range collapses into self).
 - P2: returns `P1 (context) + P2 (self) + P3..P5 (context)` — fully contiguous.
 - Last place (e.g., P12 in 12): returns `P1..P3 (leader) + P9..P12 (P9..P11 context, P12 self)` with a separator.
+- `leaderCount=0`: omits the leader chunk entirely, returns only neighbors + self.
+- `leaderCount=5, neighborCount=5`: returns up to 11 rows around the player.
 - Multi-class grid: all positions sorted as one list (no per-class filtering — the widget just renders class color stripes).
 - Cars with `pos: 0` (not classified, e.g. AI off track) are excluded.
+
+### `predictIRatingChange`
+
+Implements the publicly-known Coxson approximation for the iRating change at the current finishing position. It is NOT iRacing's exact internal formula — it is an estimate accurate to within a handful of points for typical fields and is the same approach used by Trading Paints / SimRacingPro / iRacing companion apps.
+
+```
+For each opponent with iRating R_j:
+  P(I beat opponent j) = 1 / (1 + 10^((R_j - R_me) / 1600))
+expectedBeats = sum over opponents of P(I beat j)
+actualBeats   = numCars - myPos
+delta         = round( K * (actualBeats - expectedBeats) )
+```
+
+`K` is `200 / max(1, numCars)` — a simple field-size scaling that's close to iRacing's behaviour for sprint fields. The function returns `{ delta, expected }` where `expected` is `expectedBeats` (useful for the widget's "expected finish" tooltip).
+
+If `myIR < 100`, returns `{ delta: null, expected: null }` (drivers with no iRating yet have no prediction).
+
+**Tested behaviours:**
+- Equal-iR opponents, finishing exactly mid-pack → delta near `0`.
+- Higher-iR-than-everyone driver finishing first → small positive delta (matches expectation).
+- Higher-iR driver crashing to last → large negative delta.
+- Field with no valid opponent iRatings → `{ delta: 0, expected: 0 }`.
+- `myIR < 100` → `{ delta: null, expected: null }`.
 
 ---
 
@@ -200,14 +231,18 @@ Append to `OVERLAYS_AVAILABLE`:
 
 ```js
 { name: 'standings', title: 'Standings',
-  subtitle: 'Top 3 + the three drivers ahead and behind you on the leaderboard.',
+  subtitle: 'Top N leaders + the cars ahead and behind you on the leaderboard.',
   config: [
     { type:'opacity' },
-    { type:'color', key:'bg', label:'Background' },
-    { type:'color', key:'hl', label:'Highlight color' }
+    { type:'color',  key:'bg',            label:'Background' },
+    { type:'color',  key:'hl',            label:'Highlight color' },
+    { type:'number', key:'leaderCount',   label:'Leaders shown',    min:0, max:10, def:3 },
+    { type:'number', key:'neighborCount', label:'Ahead/behind each side', min:0, max:10, def:3 }
   ]
 }
 ```
+
+A new `'number'` control type is added to the Primus Live page's config renderer: a labeled `<input type="range">` 0–N with a live-updating numeric readout. Changes are saved through the existing `setOverlayConfig` IPC with the same 120 ms debounce; the widget receives the new values via `onConfig` and recomputes its row selection on the next frame.
 
 The Primus Live page picks up the new row automatically.
 
@@ -236,34 +271,36 @@ The Primus Live page picks up the new row automatically.
 
 - **Class filter** (always shows mixed classes with color stripes).
 - **Fastest-lap-of-session highlight**, **sector-by-sector deltas**, **pit count** column.
-- **Auto-scrolling** through a larger range — the slice is fixed.
-- **Configurable row counts** (locked at 3 leaders + 3 ahead + self + 3 behind).
-- **Fuel widget** — its own follow-up cycle (#4.9).
+- **Auto-scrolling** through a larger range — the slice is `leaderCount + 2*neighborCount + 1` rows max.
+- **Per-row iRating delta prediction** — only the player's own delta is shown (in the top bar). Showing every other driver's expected change is a lot of arithmetic for marginal value; defer.
+- **Exact iRacing formula** — `predictIRatingChange` uses the public Coxson approximation, accurate within a handful of points for typical fields. Exact match would require iRacing's internal post-race calibration which isn't documented.
+- **Fuel widget** — its own follow-up cycle (#4.9), brainstormed and shipped immediately after Standings.
 
 ---
 
 ## 13. Testing
 
-- `scripts/desktop/standings-core.test.js` — unit tests for `pickStandingsRows` covering the 7 behaviours listed in §6. ~8 tests.
+- `scripts/desktop/standings-core.test.js` — unit tests for `pickStandingsRows` (8 cases) and `predictIRatingChange` (5 cases). ~13 tests total.
 - `scripts/desktop/overlay-state.test.js` — one new test asserting `DEFAULTS.standings` exists.
 - No Electron-specific tests. Bridge + widget integration is verified manually:
   1. Open Primus, enable the Standings overlay, drive a session.
-  2. Confirm 10 rows render with correct positions, your row highlighted with ★.
-  3. Drive around the grid; rows reshuffle as positions change.
-  4. Quit iRacing → overlay disappears via the existing auto-close.
+  2. Confirm rows render with correct positions, your row highlighted with ★.
+  3. Drag the Leaders / Ahead-behind sliders in the Live page panel; row count updates live.
+  4. Drive around the grid; rows reshuffle as positions change, iR delta in the top bar tracks expected gain.
+  5. Quit iRacing → overlay disappears via the existing auto-close.
 
-`npm test` goes from 103 → ~112.
+`npm test` goes from 103 → ~117.
 
 ---
 
 ## 14. Build order (for the plan)
 
-1. `scripts/desktop/standings-core.js` + tests (pure helpers).
+1. `scripts/desktop/standings-core.js` + tests (`pickStandingsRows` and `predictIRatingChange`).
 2. `scripts/desktop/overlay-state.js` — add `standings` default + 1 test.
-3. `scripts/live/bridge.js` — extend the relative frame's per-car records with `f2Time` and `lastLap` (two new `CarIdx*` reads).
-4. `widgets/standings.html` — overlay UI + WS client + inline core.
-5. `index.html` — append Standings to `OVERLAYS_AVAILABLE`.
-6. Manual smoke: enable in Primus Live, drive a session, confirm rows update.
+3. `scripts/live/bridge.js` — extend the relative frame's per-car records with `f2Time` and `lastLap`.
+4. `widgets/standings.html` — overlay UI + WS client + inline core + iR delta in top bar.
+5. `index.html` — append Standings to `OVERLAYS_AVAILABLE` + extend the config renderer to handle the new `'number'` control type (range slider + live readout).
+6. Manual smoke: enable in Primus Live, drive a session, confirm rows update and sliders work.
 7. Commits per task in build order.
 
 ---
@@ -273,3 +310,5 @@ The Primus Live page picks up the new row automatically.
 - A "watch any driver" mode (lock the context window to follow another driver's neighborhood)?
 - Sector deltas to neighbours?
 - A compact two-column variant for shorter screens?
+- Tune the K-factor in `predictIRatingChange` against iRacing actuals once we have a few sessions of real data?
+- Show per-row delta as a small column when sufficient screen space exists?
