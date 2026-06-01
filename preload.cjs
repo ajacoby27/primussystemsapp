@@ -40,4 +40,7 @@ contextBridge.exposeInMainWorld('primus', {
     ipcRenderer.on('primus:units', handler);
     return () => ipcRenderer.removeListener('primus:units', handler);
   },
+  // Per-overlay visual config (bg / opacity / highlight color).
+  getOverlayConfig: (name)          => ipcRenderer.invoke('primus:getOverlayConfig', name),
+  setOverlayConfig: (name, partial) => ipcRenderer.invoke('primus:setOverlayConfig', name, partial),
 });

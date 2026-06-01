@@ -2,10 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import {
   DEFAULTS,
+  DEFAULT_SETTINGS,
   defaultFor,
   loadAll,
   serialise,
   clampToScreen,
+  settingsFor,
+  mergeSettings,
 } from './overlay-state.js';
 
 test('DEFAULTS contains the Inputs widget with a 400x220 box', () => {
@@ -23,6 +26,42 @@ test('DEFAULTS contains the Relative widget at 420x280', () => {
   assert.ok(DEFAULTS.relative);
   assert.strictEqual(DEFAULTS.relative.w, 420);
   assert.strictEqual(DEFAULTS.relative.h, 280);
+});
+
+test('settingsFor returns defaults when state has none', () => {
+  const s = settingsFor({}, 'inputs');
+  assert.strictEqual(s.bg, DEFAULT_SETTINGS.bg);
+  assert.strictEqual(s.opacity, DEFAULT_SETTINGS.opacity);
+  assert.strictEqual(s.hl, DEFAULT_SETTINGS.hl);
+});
+
+test('settingsFor reads stored values when present', () => {
+  const state = { _settings: { wind: { bg: '#112233', opacity: 0.3, hl: '#ff00ff' } } };
+  const s = settingsFor(state, 'wind');
+  assert.strictEqual(s.bg, '#112233');
+  assert.strictEqual(s.opacity, 0.3);
+  assert.strictEqual(s.hl, '#ff00ff');
+});
+
+test('settingsFor rejects invalid stored values, falls back to defaults', () => {
+  const state = { _settings: { x: { bg: 'banana', opacity: 5, hl: 'not-hex' } } };
+  const s = settingsFor(state, 'x');
+  assert.strictEqual(s.bg, DEFAULT_SETTINGS.bg);
+  assert.strictEqual(s.opacity, DEFAULT_SETTINGS.opacity);
+  assert.strictEqual(s.hl, DEFAULT_SETTINGS.hl);
+});
+
+test('mergeSettings updates only the given partial and preserves the rest', () => {
+  let state = { _settings: { inputs: { bg: '#000000', opacity: 0.5, hl: '#A78BFA' } } };
+  state = mergeSettings(state, 'inputs', { opacity: 0.8 });
+  assert.strictEqual(state._settings.inputs.bg, '#000000');
+  assert.strictEqual(state._settings.inputs.opacity, 0.8);
+  assert.strictEqual(state._settings.inputs.hl, '#A78BFA');
+});
+
+test('mergeSettings ignores invalid partials', () => {
+  const state = mergeSettings({}, 'inputs', { opacity: 99 });
+  assert.strictEqual(state._settings.inputs.opacity, DEFAULT_SETTINGS.opacity);
 });
 
 test('defaultFor("inputs") returns the inputs default', () => {

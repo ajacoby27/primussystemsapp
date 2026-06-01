@@ -11,6 +11,42 @@ export const DEFAULTS = {
   // sub-projects.
 };
 
+// Per-overlay user-customizable visual settings. Stored in overlay-state.json
+// under _settings[name]. Defaults match the original hard-coded look.
+export const DEFAULT_SETTINGS = {
+  bg: '#080c16',
+  opacity: 0.55,
+  hl: '#A78BFA',
+};
+
+export function defaultSettings() {
+  return { ...DEFAULT_SETTINGS };
+}
+
+export function settingsFor(state, name) {
+  const s = state && state._settings && state._settings[name];
+  const out = { ...DEFAULT_SETTINGS };
+  if (s && typeof s === 'object') {
+    if (typeof s.bg === 'string' && /^#[0-9a-fA-F]{6}$/.test(s.bg)) out.bg = s.bg;
+    if (typeof s.opacity === 'number' && s.opacity >= 0 && s.opacity <= 1) out.opacity = s.opacity;
+    if (typeof s.hl === 'string' && /^#[0-9a-fA-F]{6}$/.test(s.hl)) out.hl = s.hl;
+  }
+  return out;
+}
+
+export function mergeSettings(state, name, partial) {
+  const next = { ...(state || {}) };
+  if (!next._settings) next._settings = {};
+  const current = settingsFor(next, name);
+  if (partial && typeof partial === 'object') {
+    if (typeof partial.bg === 'string' && /^#[0-9a-fA-F]{6}$/.test(partial.bg)) current.bg = partial.bg;
+    if (typeof partial.opacity === 'number' && partial.opacity >= 0 && partial.opacity <= 1) current.opacity = partial.opacity;
+    if (typeof partial.hl === 'string' && /^#[0-9a-fA-F]{6}$/.test(partial.hl)) current.hl = partial.hl;
+  }
+  next._settings[name] = current;
+  return next;
+}
+
 const GENERIC_DEFAULT = { x: null, y: null, w: 300, h: 200 };
 
 export function defaultFor(name) {

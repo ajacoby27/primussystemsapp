@@ -25,4 +25,12 @@ contextBridge.exposeInMainWorld('primusOverlay', {
     ipcRenderer.on('primus:units', handler);
     return () => ipcRenderer.removeListener('primus:units', handler);
   },
+  // Per-overlay visual config (bg color, opacity 0-1, highlight color).
+  // Pushed by main on overlay open + after each setOverlayConfig from the
+  // Primus Live page, so the widget can live-update without a reload.
+  onConfig: (cb) => {
+    const handler = (_event, cfg) => cb(cfg);
+    ipcRenderer.on('overlay:config', handler);
+    return () => ipcRenderer.removeListener('overlay:config', handler);
+  },
 });

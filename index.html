@@ -471,6 +471,43 @@ body { padding-bottom: 24px; }
 }
 .overlay-row.open .overlay-row-body { display: block; padding-top: 12px; }
 .overlay-row-body .row-actions { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+.overlay-row-body .config-grid {
+  display: grid;
+  grid-template-columns: 90px 1fr auto;
+  gap: 8px 12px;
+  align-items: center;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--b1);
+}
+.overlay-row-body .config-grid .cfg-label {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mut2);
+}
+.overlay-row-body .config-grid input[type=range] {
+  width: 100%;
+  accent-color: var(--acc);
+}
+.overlay-row-body .config-grid input[type=color] {
+  width: 38px;
+  height: 24px;
+  background: var(--s2);
+  border: 1px solid var(--b1);
+  border-radius: 3px;
+  cursor: pointer;
+  padding: 1px;
+}
+.overlay-row-body .config-grid .cfg-val {
+  font-family: 'Barlow', sans-serif;
+  font-size: 11px;
+  color: var(--mut2);
+  min-width: 36px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 .overlay-row-body button {
   font-family: 'Barlow Condensed', sans-serif;
   font-size: 0.68rem;
@@ -10885,6 +10922,17 @@ function renderOverlayList(){
         +      '<button id="ov_edit_'+safe+'" onclick="overlayEditToggle()">Edit overlay layout</button>'
         +      '<button id="ov_open_'+safe+'" onclick="overlayManualToggle(\''+safe+'\')">Open now</button>'
         +    '</div>'
+        +    '<div class="config-grid">'
+        +      '<div class="cfg-label">Opacity</div>'
+        +      '<input type="range" min="0" max="100" id="ov_opa_'+safe+'" oninput="overlayCfgOpacity(\''+safe+'\',this.value)">'
+        +      '<div class="cfg-val" id="ov_opa_val_'+safe+'">&mdash;</div>'
+        +      '<div class="cfg-label">Background</div>'
+        +      '<input type="color" id="ov_bg_'+safe+'" oninput="overlayCfgColor(\''+safe+'\',\'bg\',this.value)">'
+        +      '<div></div>'
+        +      '<div class="cfg-label">Highlight</div>'
+        +      '<input type="color" id="ov_hl_'+safe+'" oninput="overlayCfgColor(\''+safe+'\',\'hl\',this.value)">'
+        +      '<div></div>'
+        +    '</div>'
         +  '</div>';
     html+='</div>';
   }
@@ -10895,9 +10943,43 @@ function renderOverlayList(){
         var cb=document.getElementById('ov_'+name);
         if(cb)cb.checked=!!on;
       });
+      if(window.primus.getOverlayConfig){
+        window.primus.getOverlayConfig(name).then(function(cfg){populateOverlayConfigInputs(name,cfg);});
+      }
     })(OVERLAYS_AVAILABLE[j].name);
   }
   refreshOverlayButtons();
+}
+function populateOverlayConfigInputs(name,cfg){
+  if(!cfg)return;
+  var opa=document.getElementById('ov_opa_'+name);
+  var opaVal=document.getElementById('ov_opa_val_'+name);
+  var bg=document.getElementById('ov_bg_'+name);
+  var hl=document.getElementById('ov_hl_'+name);
+  if(opa&&typeof cfg.opacity==='number'){opa.value=Math.round(cfg.opacity*100);}
+  if(opaVal&&typeof cfg.opacity==='number'){opaVal.textContent=Math.round(cfg.opacity*100)+'%';}
+  if(bg&&typeof cfg.bg==='string')bg.value=cfg.bg;
+  if(hl&&typeof cfg.hl==='string')hl.value=cfg.hl;
+}
+var _cfgTimers={};
+function overlayCfgOpacity(name,val){
+  var v=Math.max(0,Math.min(100,parseInt(val,10)||0));
+  var opaVal=document.getElementById('ov_opa_val_'+name);
+  if(opaVal)opaVal.textContent=v+'%';
+  scheduleOverlayCfgSave(name,{opacity:v/100});
+}
+function overlayCfgColor(name,which,val){
+  if(!/^#[0-9a-fA-F]{6}$/.test(val))return;
+  var partial={};partial[which]=val;
+  scheduleOverlayCfgSave(name,partial);
+}
+function scheduleOverlayCfgSave(name,partial){
+  if(!window.primus||!window.primus.setOverlayConfig)return;
+  if(_cfgTimers[name])clearTimeout(_cfgTimers[name]);
+  _cfgTimers[name]=setTimeout(function(){
+    _cfgTimers[name]=null;
+    window.primus.setOverlayConfig(name,partial);
+  },120);
 }
 function overlayRowToggle(headEl){
   var row=headEl.parentNode;

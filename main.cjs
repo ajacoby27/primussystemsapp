@@ -384,6 +384,7 @@ function openOverlay(name) {
   win.webContents.on('did-finish-load', () => {
     applyEditModeToWindow(win);
     win.webContents.send('primus:units', getUnits());
+    broadcastOverlayConfig(name);
   });
 
   overlays[name] = win;
@@ -505,6 +506,30 @@ ipcMain.handle('primus:setOverlayEnabled', async (_event, name, on) => {
 ipcMain.handle('primus:overlayEnabled', async (_event, name) => isOverlayEnabled(name));
 
 ipcMain.handle('primus:iracingState', async () => iracingActive);
+
+// ── Per-overlay visual settings (opacity / bg / highlight) ─────────────
+function getOverlayConfig(name) {
+  if (!overlayState) return { bg: '#080c16', opacity: 0.55, hl: '#A78BFA' };
+  const state = loadOverlayState();
+  return overlayState.settingsFor(state, name);
+}
+
+function broadcastOverlayConfig(name) {
+  const w = overlays[name];
+  if (!w || w.isDestroyed()) return;
+  w.webContents.send('overlay:config', getOverlayConfig(name));
+}
+
+ipcMain.handle('primus:getOverlayConfig', async (_event, name) => getOverlayConfig(name));
+
+ipcMain.handle('primus:setOverlayConfig', async (_event, name, partial) => {
+  if (!overlayState) return false;
+  const state = loadOverlayState();
+  const next = overlayState.mergeSettings(state, name, partial);
+  saveOverlayState(next);
+  broadcastOverlayConfig(name);
+  return getOverlayConfig(name);
+});
 
 // ── Units preference (metric vs imperial) ──────────────────────────────
 function getUnits() {
