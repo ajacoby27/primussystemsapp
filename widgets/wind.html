@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Primus &mdash; Wind</title>
+<style>
+  html, body {
+    margin: 0; padding: 0;
+    width: 100vw; height: 100vh;
+    overflow: hidden;
+    background: rgba(8, 12, 22, 0.55);
+    color: #e8e8ee;
+    font-family: 'Segoe UI', sans-serif;
+    border: 1px solid transparent;
+    box-sizing: border-box;
+    -webkit-app-region: no-drag;
+  }
+  body.edit { border-color: #A78BFA; }
+  .drag-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: none;
+    cursor: move;
+  }
+  body.edit .drag-overlay {
+    display: block;
+    -webkit-app-region: drag;
+    background: linear-gradient(180deg, rgba(167, 139, 250, 0.06), transparent 30%);
+  }
+  body:not(.edit) .chrome { display: none; }
+  .chrome {
+    position: absolute; top: 4px; right: 4px;
+    display: flex; gap: 4px;
+    z-index: 11;
+  }
+  .chrome button {
+    -webkit-app-region: no-drag;
+    background: rgba(167, 139, 250, 0.15);
+    color: #e8e8ee;
+    border: 1px solid #A78BFA;
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 10px;
+    padding: 2px 6px;
+    line-height: 1;
+  }
+  .chrome button:hover { background: rgba(167, 139, 250, 0.35); }
+  .label {
+    position: absolute; top: 6px; left: 8px;
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.7);
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    z-index: 4;
+  }
+  .face {
+    position: absolute;
+    top: 18px; left: 0; right: 0; bottom: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .dial {
+    position: relative;
+    width: 76px;
+    height: 76px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 50%;
+  }
+  .dial::after {
+    content: 'N';
+    position: absolute;
+    top: -10px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.55);
+  }
+  .arrow {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 4px;
+    height: 36px;
+    background: #A78BFA;
+    border-radius: 2px;
+    transform-origin: 50% 100%;
+    transform: translate(-50%, -100%) rotate(0deg);
+    transition: transform 0.4s ease;
+  }
+  .arrow::before {
+    content: '';
+    position: absolute;
+    top: -6px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-bottom: 8px solid #A78BFA;
+  }
+  .readout {
+    display: flex; align-items: baseline; gap: 4px;
+    font-family: 'Segoe UI', sans-serif;
+  }
+  .readout .val { font-size: 18px; font-weight: 600; letter-spacing: 0.5px; }
+  .readout .unit { font-size: 10px; opacity: 0.7; letter-spacing: 0.14em; text-transform: uppercase; }
+  .compass {
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.65);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .status {
+    position: absolute; bottom: 4px; left: 6px;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 1px 6px;
+    border-radius: 8px;
+    color: #ccc;
+    z-index: 8;
+    display: none;
+  }
+  body.bridge-offline .status,
+  body.waiting .status,
+  body.no-data .status { display: inline-block; background: rgba(85, 85, 85, 0.55); }
+  body.bridge-offline .status::before { content: 'Bridge offline'; }
+  body.waiting .status::before { content: 'Waiting for iRacing'; }
+  body.no-data .status::before { content: 'No wind yet'; }
+</style>
+</head>
+<body class="no-data">
+  <div class="drag-overlay"></div>
+  <div class="chrome">
+    <button id="lockBtn" title="Lock overlay (Ctrl+Shift+O)">&#128274;</button>
+    <button id="closeBtn" title="Close overlay">&times;</button>
+  </div>
+  <div class="label">Wind</div>
+  <div class="face">
+    <div class="dial"><div class="arrow" id="windArrow"></div></div>
+    <div class="readout"><span class="val" id="windVal">&mdash;</span><span class="unit">mph</span></div>
+    <div class="compass" id="windCompass">&mdash;</div>
+  </div>
+  <div class="status"></div>
+<script>
+var STATE={ws:null,_reconnect:0,haveData:false};
+function setStatus(cls){
+  document.body.classList.remove('bridge-offline','waiting','live','no-data');
+  if(cls)document.body.classList.add(cls);
+}
+function compass(degFrom){
+  // wind direction iRacing: angle the wind is BLOWING FROM, in radians from north, clockwise.
+  var dirs=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+  var idx=Math.round(((degFrom%360)+360)%360/22.5)%16;
+  return dirs[idx];
+}
+function applyWeather(o){
+  if(typeof o.windSpeed!=='number'||typeof o.windDir!=='number')return;
+  var mph=o.windSpeed*2.23694;
+  var degFrom=(o.windDir*180/Math.PI+360)%360;
+  document.getElementById('windVal').textContent=mph.toFixed(1);
+  document.getElementById('windCompass').textContent=compass(degFrom)+' '+Math.round(degFrom)+'°';
+  // Arrow shows where wind is blowing TOWARDS (opposite of from-direction)
+  document.getElementById('windArrow').style.transform='translate(-50%,-100%) rotate('+(degFrom+180)+'deg)';
+  STATE.haveData=true;
+}
+function connect(){
+  setStatus('bridge-offline');
+  var ws;try{ws=new WebSocket('ws://127.0.0.1:8088');}catch(_){scheduleReconnect();return;}
+  STATE.ws=ws;
+  ws.onopen=function(){if(STATE.ws!==ws)return;setStatus(STATE.haveData?'live':'waiting');};
+  ws.onmessage=function(ev){
+    if(STATE.ws!==ws)return;
+    var o;try{o=JSON.parse(ev.data);}catch(_){return;}
+    if(o&&o.kind==='status'){
+      if(!o.iracing){setStatus('bridge-offline');}
+      else if(!STATE.haveData){setStatus('waiting');}
+      else{setStatus('live');}
+      return;
+    }
+    if(o&&o.kind==='weather'){applyWeather(o);setStatus('live');return;}
+  };
+  ws.onclose=function(){if(STATE.ws!==ws)return;STATE.ws=null;setStatus('bridge-offline');scheduleReconnect();};
+  ws.onerror=function(){try{ws.close();}catch(_){}};
+}
+function scheduleReconnect(){
+  if(STATE._reconnect)return;
+  STATE._reconnect=setTimeout(function(){STATE._reconnect=0;connect();},2000);
+}
+if(window.primusOverlay&&typeof window.primusOverlay.onEditMode==='function'){
+  window.primusOverlay.onEditMode(function(on){document.body.classList.toggle('edit',!!on);});
+}
+document.getElementById('lockBtn').addEventListener('click',function(){
+  if(window.primusOverlay)window.primusOverlay.setEditMode(false);
+});
+document.getElementById('closeBtn').addEventListener('click',function(){
+  if(window.primusOverlay)window.primusOverlay.close();
+});
+window.addEventListener('beforeunload',function(){
+  if(STATE.ws){try{STATE.ws.close();}catch(_){}STATE.ws=null;}
+  if(STATE._reconnect){clearTimeout(STATE._reconnect);STATE._reconnect=0;}
+});
+connect();
+</script>
+</body>
+</html>

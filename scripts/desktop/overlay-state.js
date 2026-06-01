@@ -5,7 +5,8 @@
 
 export const DEFAULTS = {
   inputs: { x: null, y: null, w: 400, h: 220 },
-  // Future widgets (standings / relative / fuel / wind) will be added here in
+  wind:   { x: null, y: null, w: 170, h: 170 },
+  // Future widgets (standings / relative / fuel) will be added here in
   // their own sub-projects.
 };
 
