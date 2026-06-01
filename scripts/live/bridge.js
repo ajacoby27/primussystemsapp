@@ -10,7 +10,7 @@
 //   roster frame:    { kind: 'roster',   myCarIdx, estLapTime, drivers: [...] } — on connect / new clients
 //   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime}] } — every 500 ms
 import { WebSocketServer } from 'ws';
-import { IRSDK, VARS } from '@emiliosp/node-iracing-sdk';
+import { IRSDK, VARS, SESSION_DATA_KEYS } from '@emiliosp/node-iracing-sdk';
 
 const PORT = 8088;
 const HOST = '127.0.0.1';
@@ -31,40 +31,43 @@ let lastRoster = null;    // { kind:'roster', myCarIdx, estLapTime, drivers }
 let lastRelative = null;  // { kind:'relative', cars }
 let relativeInterval = null;
 
-function ymlField(block, key) {
-  const m = block.match(new RegExp('\\n\\s*' + key + ':\\s*(.*)'));
-  return m ? m[1].trim() : null;
-}
+function buildRoster(driverInfo) {
+  // The SDK returns DriverInfo as an already-parsed object — Drivers[] is an
+  // array of driver records and DriverCarIdx + DriverCarEstLapTime are top-
+  // level scalars. (Older versions of this code tried to YAML-parse the
+  // session info; that path is gone.)
+  if (!driverInfo || typeof driverInfo !== 'object') return null;
+  const list = Array.isArray(driverInfo.Drivers) ? driverInfo.Drivers : null;
+  if (!list || !list.length) return null;
 
-function buildRosterFromSessionInfo(yamlOrObj, playerCarIdx, estLapTime) {
-  let yaml;
-  if (typeof yamlOrObj === 'string') yaml = yamlOrObj;
-  else if (yamlOrObj && typeof yamlOrObj === 'object') yaml = JSON.stringify(yamlOrObj);
-  else return null;
   const drivers = [];
-  const blocks = yaml.split(/\n\s*-\s*CarIdx:\s*/).slice(1);
-  for (const b of blocks) {
-    const idx = parseInt(b, 10);
-    if (!Number.isFinite(idx)) continue;
-    const name    = ymlField(b, 'UserName') || ('CarIdx ' + idx);
-    const number  = ymlField(b, 'CarNumber') || '';
-    const irRaw   = ymlField(b, 'IRating');
-    const iRating = irRaw ? parseInt(irRaw, 10) : 0;
-    const classId = parseInt(ymlField(b, 'CarClassID') || '0', 10);
-    let classColor = ymlField(b, 'CarClassColor') || '';
-    if (/^\d+$/.test(classColor)) {
-      const n = parseInt(classColor, 10) & 0xFFFFFF;
-      classColor = '#' + n.toString(16).padStart(6, '0');
-    } else if (!classColor.startsWith('#')) {
-      classColor = '';
+  for (const d of list) {
+    if (!d || typeof d.CarIdx !== 'number') continue;
+    const ccc = d.CarClassColor;
+    let classColor = '';
+    if (typeof ccc === 'number') {
+      classColor = '#' + (ccc & 0xFFFFFF).toString(16).padStart(6, '0');
+    } else if (typeof ccc === 'string' && /^\d+$/.test(ccc)) {
+      classColor = '#' + (parseInt(ccc, 10) & 0xFFFFFF).toString(16).padStart(6, '0');
+    } else if (typeof ccc === 'string' && ccc.startsWith('#')) {
+      classColor = ccc;
     }
-    drivers.push({ idx, name, number, iRating, classId, classColor });
+    drivers.push({
+      idx: d.CarIdx,
+      name: typeof d.UserName === 'string' && d.UserName ? d.UserName : ('CarIdx ' + d.CarIdx),
+      number: d.CarNumber != null ? String(d.CarNumber) : '',
+      iRating: typeof d.IRating === 'number' ? d.IRating : 0,
+      classId: typeof d.CarClassID === 'number' ? d.CarClassID : 0,
+      classColor,
+    });
   }
   if (!drivers.length) return null;
   return {
     kind: 'roster',
-    myCarIdx: Number.isFinite(playerCarIdx) ? playerCarIdx : 0,
-    estLapTime: Number.isFinite(estLapTime) && estLapTime > 0 ? estLapTime : 90,
+    myCarIdx: typeof driverInfo.DriverCarIdx === 'number' ? driverInfo.DriverCarIdx : 0,
+    estLapTime: typeof driverInfo.DriverCarEstLapTime === 'number' && driverInfo.DriverCarEstLapTime > 0
+      ? driverInfo.DriverCarEstLapTime
+      : 90,
     drivers,
   };
 }
@@ -86,12 +89,8 @@ function pushWeather() {
 function pushRoster() {
   if (!ir) return false;
   try {
-    const info = ir.getSessionInfo ? ir.getSessionInfo() : null;
-    if (!info) return false;
-    const playerCarIdx = ir.get(VARS.PLAYER_CAR_IDX)[0];
-    const lbl = ir.get(VARS.LAP_BEST_LAP_TIME);
-    const estLapTime = lbl && typeof lbl[0] === 'number' && lbl[0] > 0 ? lbl[0] : 90;
-    const frame = buildRosterFromSessionInfo(info, playerCarIdx, estLapTime);
+    const driverInfo = ir.getSessionInfo ? ir.getSessionInfo(SESSION_DATA_KEYS.DRIVER_INFO) : null;
+    const frame = buildRoster(driverInfo);
     if (!frame) return false;
     const isFirst = !lastRoster;
     lastRoster = frame;
