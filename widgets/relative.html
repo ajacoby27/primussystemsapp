@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Primus &mdash; Relative</title>
+<style>
+  html, body {
+    margin: 0; padding: 0;
+    width: 100vw; height: 100vh;
+    overflow: hidden;
+    background: rgba(8, 12, 22, 0.55);
+    color: #e8e8ee;
+    font-family: 'Segoe UI', sans-serif;
+    border: 1px solid transparent;
+    box-sizing: border-box;
+    -webkit-app-region: no-drag;
+  }
+  body.edit { border-color: #A78BFA; }
+  .drag-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: none;
+    cursor: move;
+  }
+  body.edit .drag-overlay {
+    display: block;
+    -webkit-app-region: drag;
+    background: linear-gradient(180deg, rgba(167, 139, 250, 0.06), transparent 30%);
+  }
+  body:not(.edit) .chrome { display: none; }
+  .chrome {
+    position: absolute; top: 4px; right: 4px;
+    display: flex; gap: 4px;
+    z-index: 11;
+  }
+  .chrome button {
+    -webkit-app-region: no-drag;
+    background: rgba(167, 139, 250, 0.15);
+    color: #e8e8ee;
+    border: 1px solid #A78BFA;
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 10px;
+    padding: 2px 6px;
+    line-height: 1;
+  }
+  .chrome button:hover { background: rgba(167, 139, 250, 0.35); }
+  .label {
+    position: absolute; top: 6px; left: 8px;
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.7);
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    z-index: 4;
+  }
+  .grid {
+    position: absolute;
+    top: 22px; left: 0; right: 0; bottom: 4px;
+    overflow: hidden;
+  }
+  table.rel {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  table.rel th {
+    text-align: left;
+    padding: 2px 6px;
+    color: rgba(255, 255, 255, 0.55);
+    font-weight: 500;
+    font-size: 8.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  table.rel td {
+    padding: 3px 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    white-space: nowrap;
+  }
+  table.rel tr.self td { background: rgba(167, 139, 250, 0.18); font-weight: 600; }
+  table.rel td.cstripe { width: 3px; padding: 0; }
+  table.rel td.pos { text-align: right; width: 18px; color: rgba(255, 255, 255, 0.85); }
+  table.rel td.num { text-align: right; width: 28px; color: rgba(255, 255, 255, 0.75); }
+  table.rel td.name {
+    max-width: 0; width: 100%;
+    overflow: hidden; text-overflow: ellipsis;
+    color: #e8e8ee;
+  }
+  table.rel td.ir { text-align: right; width: 36px; color: rgba(255, 255, 255, 0.85); }
+  table.rel td.gap { text-align: right; width: 50px; font-weight: 500; }
+  table.rel td.gap.ahead { color: #00cc66; }
+  table.rel td.gap.behind { color: #ff5566; }
+  table.rel td.gap.self { color: #A78BFA; }
+  .pit-tag {
+    display: inline-block;
+    background: rgba(255, 170, 0, 0.5);
+    color: #1a1a1a;
+    border-radius: 2px;
+    font-size: 7.5px;
+    padding: 0 4px;
+    margin-left: 4px;
+    letter-spacing: 0.1em;
+  }
+  .status {
+    position: absolute; bottom: 4px; left: 6px;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 1px 6px;
+    border-radius: 8px;
+    color: #ccc;
+    background: rgba(85, 85, 85, 0.55);
+    z-index: 8;
+    display: none;
+  }
+  body.bridge-offline .status,
+  body.waiting .status,
+  body.empty .status { display: inline-block; }
+  body.bridge-offline .status::before { content: 'Bridge offline'; }
+  body.waiting .status::before { content: 'Waiting for iRacing'; }
+  body.empty .status::before { content: 'Waiting for grid\2026'; }
+</style>
+</head>
+<body class="bridge-offline">
+  <div class="drag-overlay"></div>
+  <div class="chrome">
+    <button id="lockBtn" title="Lock overlay (Ctrl+Shift+O)">&#128274;</button>
+    <button id="closeBtn" title="Close overlay">&times;</button>
+  </div>
+  <div class="label">Relative</div>
+  <div class="grid"><table class="rel" id="relTable"></table></div>
+  <div class="status"></div>
+<script>
+// Inline copy of scripts/desktop/relative-core.js — keeps the widget
+// dependency-free (single-file pattern shared with other widgets).
+function normalizeGap(gap,lapTime){
+  if(typeof lapTime!=='number'||lapTime<=0)return gap;
+  var half=lapTime/2,out=gap;
+  while(out>half)out-=lapTime;
+  while(out<-half)out+=lapTime;
+  return out;
+}
+function computeRelativeRows(cars,myCarIdx,lapTime,before,after){
+  if(before==null)before=5;if(after==null)after=5;
+  var me=null;
+  for(var i=0;i<cars.length;i++)if(cars[i].idx===myCarIdx){me=cars[i];break;}
+  if(!me)return [];
+  var enriched=cars.map(function(c){
+    var gap=normalizeGap(c.estTime-me.estTime,lapTime);
+    var where=c.idx===myCarIdx?'self':(gap>0?'ahead':'behind');
+    return {idx:c.idx,gap:gap,where:where};
+  });
+  enriched.sort(function(a,b){return a.gap-b.gap;});
+  var j=enriched.findIndex(function(r){return r.where==='self';});
+  if(j<0)return [];
+  var start=Math.max(0,j-before),end=Math.min(enriched.length,j+after+1);
+  return enriched.slice(start,end);
+}
+
+var STATE={ws:null,_reconnect:0,roster:null,relative:null};
+function setStatus(cls){
+  document.body.classList.remove('bridge-offline','waiting','empty','live');
+  if(cls)document.body.classList.add(cls);
+}
+function fmtIR(ir){
+  if(!ir||ir<100)return '';
+  if(ir>=1000)return (ir/1000).toFixed(1)+'k';
+  return String(ir);
+}
+function fmtGap(g){
+  if(g>=0)return '+'+g.toFixed(1);
+  return g.toFixed(1);
+}
+function esc(s){
+  return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function truncate(s,n){if(!s)return '';return s.length>n?s.slice(0,n-1)+'…':s;}
+function render(){
+  var tbl=document.getElementById('relTable');
+  if(!tbl)return;
+  var roster=STATE.roster,relative=STATE.relative;
+  if(!relative){tbl.innerHTML='';setStatus('empty');return;}
+  var myCarIdx=roster?roster.myCarIdx:-1;
+  var lapTime=roster?roster.estLapTime:90;
+  var rows=computeRelativeRows(relative.cars||[],myCarIdx,lapTime,5,5);
+  if(!rows.length){tbl.innerHTML='';setStatus('empty');return;}
+  setStatus('live');
+  var carsByIdx={};for(var i=0;i<(relative.cars||[]).length;i++){carsByIdx[relative.cars[i].idx]=relative.cars[i];}
+  var driversByIdx={};if(roster&&roster.drivers)for(var j=0;j<roster.drivers.length;j++){driversByIdx[roster.drivers[j].idx]=roster.drivers[j];}
+  var html='<thead><tr>'
+    +'<th></th><th>P</th><th>#</th><th>Name</th><th>iR</th><th>Gap</th>'
+    +'</tr></thead><tbody>';
+  for(var k=0;k<rows.length;k++){
+    var r=rows[k];
+    var car=carsByIdx[r.idx]||{};
+    var drv=driversByIdx[r.idx]||{};
+    var classColor=drv.classColor||'#555';
+    var pitTag=car.inPit?'<span class="pit-tag">PIT</span>':'';
+    var name=esc(truncate(drv.name||('CarIdx '+r.idx),14));
+    var gapStr=r.where==='self'?'&#9733;':fmtGap(r.gap);
+    var gapCls=r.where==='self'?'self':(r.where==='ahead'?'ahead':'behind');
+    html+='<tr class="'+(r.where==='self'?'self':'')+'">';
+    html+=  '<td class="cstripe" style="background:'+esc(classColor)+';"></td>';
+    html+=  '<td class="pos">'+(car.pos||'')+'</td>';
+    html+=  '<td class="num">'+esc(drv.number?'#'+drv.number:'')+'</td>';
+    html+=  '<td class="name">'+name+pitTag+'</td>';
+    html+=  '<td class="ir">'+esc(fmtIR(drv.iRating))+'</td>';
+    html+=  '<td class="gap '+gapCls+'">'+gapStr+'</td>';
+    html+='</tr>';
+  }
+  html+='</tbody>';
+  tbl.innerHTML=html;
+}
+function connect(){
+  setStatus('bridge-offline');
+  var ws;try{ws=new WebSocket('ws://127.0.0.1:8088');}catch(_){scheduleReconnect();return;}
+  STATE.ws=ws;
+  ws.onopen=function(){if(STATE.ws!==ws)return;setStatus(STATE.relative?'live':'waiting');};
+  ws.onmessage=function(ev){
+    if(STATE.ws!==ws)return;
+    var o;try{o=JSON.parse(ev.data);}catch(_){return;}
+    if(!o||typeof o!=='object')return;
+    if(o.kind==='status'){
+      if(!o.iracing){setStatus('bridge-offline');}
+      else if(!STATE.relative){setStatus('waiting');}
+      return;
+    }
+    if(o.kind==='roster'){STATE.roster=o;render();return;}
+    if(o.kind==='relative'){STATE.relative=o;render();return;}
+  };
+  ws.onclose=function(){if(STATE.ws!==ws)return;STATE.ws=null;setStatus('bridge-offline');scheduleReconnect();};
+  ws.onerror=function(){try{ws.close();}catch(_){}};
+}
+function scheduleReconnect(){
+  if(STATE._reconnect)return;
+  STATE._reconnect=setTimeout(function(){STATE._reconnect=0;connect();},2000);
+}
+if(window.primusOverlay&&typeof window.primusOverlay.onEditMode==='function'){
+  window.primusOverlay.onEditMode(function(on){document.body.classList.toggle('edit',!!on);});
+}
+document.getElementById('lockBtn').addEventListener('click',function(){
+  if(window.primusOverlay)window.primusOverlay.setEditMode(false);
+});
+document.getElementById('closeBtn').addEventListener('click',function(){
+  if(window.primusOverlay)window.primusOverlay.close();
+});
+window.addEventListener('beforeunload',function(){
+  if(STATE.ws){try{STATE.ws.close();}catch(_){}STATE.ws=null;}
+  if(STATE._reconnect){clearTimeout(STATE._reconnect);STATE._reconnect=0;}
+});
+connect();
+</script>
+</body>
+</html>
