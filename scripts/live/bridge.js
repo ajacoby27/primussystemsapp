@@ -176,6 +176,12 @@ async function tryConnect() {
 function startTelemetry() {
   telemetryInterval = setInterval(() => {
     try {
+      // Detect a clean iRacing exit: refreshSharedMemory doesn't always throw
+      // when the process disappears (the mapped page can stay valid for a
+      // while), so explicitly check the SDK's connection status each tick.
+      if (typeof ir.isConnected === 'function' && !ir.isConnected()) {
+        throw new Error('iRacing disconnected (isConnected returned false)');
+      }
       ir.refreshSharedMemory();
       const nowOnTrack = !!(ir.get(VARS.IS_ON_TRACK)[0]);
       if (nowOnTrack !== onTrack) {
