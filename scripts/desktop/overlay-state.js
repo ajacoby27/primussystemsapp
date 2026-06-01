@@ -23,13 +23,20 @@ export function defaultSettings() {
   return { ...DEFAULT_SETTINGS };
 }
 
+function acceptValue(key, value) {
+  if (key === 'opacity') return typeof value === 'number' && value >= 0 && value <= 1;
+  if (typeof value === 'string') return /^#[0-9a-fA-F]{6}$/.test(value);
+  if (typeof value === 'boolean') return true;
+  return false;
+}
+
 export function settingsFor(state, name) {
   const s = state && state._settings && state._settings[name];
   const out = { ...DEFAULT_SETTINGS };
   if (s && typeof s === 'object') {
-    if (typeof s.bg === 'string' && /^#[0-9a-fA-F]{6}$/.test(s.bg)) out.bg = s.bg;
-    if (typeof s.opacity === 'number' && s.opacity >= 0 && s.opacity <= 1) out.opacity = s.opacity;
-    if (typeof s.hl === 'string' && /^#[0-9a-fA-F]{6}$/.test(s.hl)) out.hl = s.hl;
+    for (const [k, v] of Object.entries(s)) {
+      if (acceptValue(k, v)) out[k] = v;
+    }
   }
   return out;
 }
@@ -39,9 +46,9 @@ export function mergeSettings(state, name, partial) {
   if (!next._settings) next._settings = {};
   const current = settingsFor(next, name);
   if (partial && typeof partial === 'object') {
-    if (typeof partial.bg === 'string' && /^#[0-9a-fA-F]{6}$/.test(partial.bg)) current.bg = partial.bg;
-    if (typeof partial.opacity === 'number' && partial.opacity >= 0 && partial.opacity <= 1) current.opacity = partial.opacity;
-    if (typeof partial.hl === 'string' && /^#[0-9a-fA-F]{6}$/.test(partial.hl)) current.hl = partial.hl;
+    for (const [k, v] of Object.entries(partial)) {
+      if (acceptValue(k, v)) current[k] = v;
+    }
   }
   next._settings[name] = current;
   return next;

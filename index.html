@@ -10897,9 +10897,32 @@ function initLive(){
   renderOverlayList();
 }
 var OVERLAYS_AVAILABLE = [
-  { name: 'inputs',   title: 'Inputs',   subtitle: 'Throttle (green) + brake (red) rolling trace, last ~10 seconds.' },
-  { name: 'wind',     title: 'Wind',     subtitle: 'Live wind speed and direction compass from iRacing.' },
-  { name: 'relative', title: 'Relative', subtitle: 'Drivers 5 ahead + 5 behind on track, with gap, iRating, and pit status.' }
+  { name: 'inputs', title: 'Inputs', subtitle: 'Throttle + brake rolling trace, last ~10 seconds. Optional steering and clutch traces.',
+    config: [
+      { type:'opacity' },
+      { type:'color',  key:'bg',            label:'Background' },
+      { type:'color',  key:'throttleColor', label:'Throttle', def:'#00cc66' },
+      { type:'color',  key:'brakeColor',    label:'Brake',    def:'#ff5566' },
+      { type:'toggle', key:'showSteering',  label:'Steering trace', def:false },
+      { type:'color',  key:'steeringColor', label:'Steering color', def:'#66aaff', dependsOn:'showSteering' },
+      { type:'toggle', key:'showClutch',    label:'Clutch trace',   def:false },
+      { type:'color',  key:'clutchColor',   label:'Clutch color',   def:'#ffaa00', dependsOn:'showClutch' }
+    ]
+  },
+  { name: 'wind', title: 'Wind', subtitle: 'Live wind speed and direction relative to the car.',
+    config: [
+      { type:'opacity' },
+      { type:'color', key:'bg', label:'Background' },
+      { type:'color', key:'hl', label:'Arrow color' }
+    ]
+  },
+  { name: 'relative', title: 'Relative', subtitle: 'Drivers 5 ahead + 5 behind on track, with gap, iRating, and pit status.',
+    config: [
+      { type:'opacity' },
+      { type:'color', key:'bg', label:'Background' },
+      { type:'color', key:'hl', label:'Highlight color' }
+    ]
+  }
 ];
 function renderOverlayList(){
   var list=document.getElementById('overlayList');
@@ -10922,17 +10945,7 @@ function renderOverlayList(){
         +      '<button id="ov_edit_'+safe+'" onclick="overlayEditToggle()">Edit overlay layout</button>'
         +      '<button id="ov_open_'+safe+'" onclick="overlayManualToggle(\''+safe+'\')">Open now</button>'
         +    '</div>'
-        +    '<div class="config-grid">'
-        +      '<div class="cfg-label">Opacity</div>'
-        +      '<input type="range" min="0" max="100" id="ov_opa_'+safe+'" oninput="overlayCfgOpacity(\''+safe+'\',this.value)">'
-        +      '<div class="cfg-val" id="ov_opa_val_'+safe+'">&mdash;</div>'
-        +      '<div class="cfg-label">Background</div>'
-        +      '<input type="color" id="ov_bg_'+safe+'" oninput="overlayCfgColor(\''+safe+'\',\'bg\',this.value)">'
-        +      '<div></div>'
-        +      '<div class="cfg-label">Highlight</div>'
-        +      '<input type="color" id="ov_hl_'+safe+'" oninput="overlayCfgColor(\''+safe+'\',\'hl\',this.value)">'
-        +      '<div></div>'
-        +    '</div>'
+        +    '<div class="config-grid">'+renderConfigRows(o)+'</div>'
         +  '</div>';
     html+='</div>';
   }
@@ -10950,16 +10963,71 @@ function renderOverlayList(){
   }
   refreshOverlayButtons();
 }
+function renderConfigRows(o){
+  if(!o.config)return '';
+  var safe=mlEsc(o.name);
+  var html='';
+  for(var i=0;i<o.config.length;i++){
+    var c=o.config[i];
+    if(c.type==='opacity'){
+      html+='<div class="cfg-label">Opacity</div>'
+        +'<input type="range" min="0" max="100" id="ov_opa_'+safe+'" oninput="overlayCfgOpacity(\''+safe+'\',this.value)">'
+        +'<div class="cfg-val" id="ov_opa_val_'+safe+'">&mdash;</div>';
+    } else if(c.type==='color'){
+      var keySafe=mlEsc(c.key);
+      var hidden=c.dependsOn?' data-depends-on="'+mlEsc(c.dependsOn)+'"':'';
+      html+='<div class="cfg-label cfg-row" data-row-key="'+keySafe+'"'+hidden+'>'+mlEsc(c.label)+'</div>'
+        +'<input type="color" id="ov_'+keySafe+'_'+safe+'" class="cfg-row" data-row-key="'+keySafe+'"'+hidden+' oninput="overlayCfgColor(\''+safe+'\',\''+keySafe+'\',this.value)">'
+        +'<div class="cfg-row" data-row-key="'+keySafe+'"'+hidden+'></div>';
+    } else if(c.type==='toggle'){
+      var tkey=mlEsc(c.key);
+      html+='<div class="cfg-label">'+mlEsc(c.label)+'</div>'
+        +'<label class="switch"><input type="checkbox" id="ov_'+tkey+'_'+safe+'" onchange="overlayCfgToggle(\''+safe+'\',\''+tkey+'\',this.checked)"><span class="slider"></span></label>'
+        +'<div></div>';
+    }
+  }
+  return html;
+}
 function populateOverlayConfigInputs(name,cfg){
   if(!cfg)return;
   var opa=document.getElementById('ov_opa_'+name);
   var opaVal=document.getElementById('ov_opa_val_'+name);
-  var bg=document.getElementById('ov_bg_'+name);
-  var hl=document.getElementById('ov_hl_'+name);
   if(opa&&typeof cfg.opacity==='number'){opa.value=Math.round(cfg.opacity*100);}
   if(opaVal&&typeof cfg.opacity==='number'){opaVal.textContent=Math.round(cfg.opacity*100)+'%';}
-  if(bg&&typeof cfg.bg==='string')bg.value=cfg.bg;
-  if(hl&&typeof cfg.hl==='string')hl.value=cfg.hl;
+  // Find the row's overlay definition + iterate its color/toggle controls.
+  var def=null;
+  for(var i=0;i<OVERLAYS_AVAILABLE.length;i++)if(OVERLAYS_AVAILABLE[i].name===name){def=OVERLAYS_AVAILABLE[i];break;}
+  if(!def||!def.config)return;
+  for(var j=0;j<def.config.length;j++){
+    var c=def.config[j];
+    if(!c.key)continue;
+    var el=document.getElementById('ov_'+c.key+'_'+name);
+    if(!el)continue;
+    var v=cfg[c.key];
+    if(c.type==='color'){
+      if(typeof v==='string'&&/^#[0-9a-fA-F]{6}$/.test(v))el.value=v;
+      else if(typeof c.def==='string')el.value=c.def;
+    } else if(c.type==='toggle'){
+      if(typeof v==='boolean')el.checked=v;
+      else if(typeof c.def==='boolean')el.checked=c.def;
+    }
+  }
+  applyDependsOn(name,cfg,def);
+}
+function applyDependsOn(name,cfg,def){
+  if(!def||!def.config)return;
+  for(var i=0;i<def.config.length;i++){
+    var c=def.config[i];
+    if(!c.dependsOn)continue;
+    var parentVal=cfg[c.dependsOn];
+    if(typeof parentVal!=='boolean'){
+      // Fall back to the parent's default.
+      for(var k=0;k<def.config.length;k++)if(def.config[k].key===c.dependsOn&&typeof def.config[k].def==='boolean'){parentVal=def.config[k].def;break;}
+    }
+    var visible=!!parentVal;
+    var els=document.querySelectorAll('.cfg-row[data-row-key="'+c.key+'"]');
+    for(var j=0;j<els.length;j++)els[j].style.display=visible?'':'none';
+  }
 }
 var _cfgTimers={};
 function overlayCfgOpacity(name,val){
@@ -10972,6 +11040,19 @@ function overlayCfgColor(name,which,val){
   if(!/^#[0-9a-fA-F]{6}$/.test(val))return;
   var partial={};partial[which]=val;
   scheduleOverlayCfgSave(name,partial);
+}
+function overlayCfgToggle(name,which,on){
+  var partial={};partial[which]=!!on;
+  scheduleOverlayCfgSave(name,partial);
+  // Re-resolve depends-on visibility for this overlay's panel.
+  if(window.primus&&window.primus.getOverlayConfig){
+    window.primus.getOverlayConfig(name).then(function(cfg){
+      cfg[which]=!!on;
+      var def=null;
+      for(var i=0;i<OVERLAYS_AVAILABLE.length;i++)if(OVERLAYS_AVAILABLE[i].name===name){def=OVERLAYS_AVAILABLE[i];break;}
+      applyDependsOn(name,cfg,def);
+    });
+  }
 }
 function scheduleOverlayCfgSave(name,partial){
   if(!window.primus||!window.primus.setOverlayConfig)return;

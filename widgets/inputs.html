@@ -106,6 +106,7 @@ function liveValidateFrame(o){
   if(typeof o.thr!=='number'||o.thr<0||o.thr>1)return false;
   if(typeof o.brk!=='number'||o.brk<0||o.brk>1)return false;
   if(typeof o.onTrack!=='boolean')return false;
+  // clt and str are optional — added after the original wire spec.
   return true;
 }
 function livePushSample(buffer,sample,maxAgeMs,now){
@@ -120,7 +121,13 @@ function liveXForTime(t,now,windowMs,widthPx,padPx){
   return padPx+usable*(1-ageMs/windowMs);
 }
 
-var STATE={ws:null,buffer:[],_raf:0,_reconnect:0};
+var STATE={
+  ws:null, buffer:[], _raf:0, _reconnect:0,
+  // Visual config (overridden by main via overlay:config).
+  thrColor:'#00cc66', brkColor:'#ff5566',
+  strColor:'#66aaff', cltColor:'#ffaa00',
+  showSteering:false, showClutch:false,
+};
 function setStatus(cls){
   document.body.classList.remove('bridge-offline','waiting','live');
   if(cls)document.body.classList.add(cls);
@@ -149,6 +156,28 @@ function scheduleReconnect(){
   if(STATE._reconnect)return;
   STATE._reconnect=setTimeout(function(){STATE._reconnect=0;connect();},2000);
 }
+function drawTrace(ctx,buf,now,W,H,pad,plotH,color,valueFn,centered){
+  ctx.strokeStyle=color;ctx.lineWidth=1.6;ctx.beginPath();
+  var first=true;
+  for(var i=0;i<buf.length;i++){
+    var s=buf[i];
+    var v=valueFn(s);
+    if(typeof v!=='number'||!Number.isFinite(v))continue;
+    var x=liveXForTime(s.t,now,10000,W,pad);
+    var y;
+    if(centered){
+      // -1..+1, 0 at vertical centre. +1 = top, -1 = bottom.
+      var clamped=Math.max(-1,Math.min(1,v));
+      y=H-pad-(plotH/2+clamped*(plotH/2));
+    } else {
+      // 0..1, 0 at bottom, 1 at top.
+      var c2=Math.max(0,Math.min(1,v));
+      y=H-pad-c2*plotH;
+    }
+    if(first){ctx.moveTo(x,y);first=false;} else ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+}
 function draw(){
   STATE._raf=requestAnimationFrame(draw);
   var cv=document.getElementById('c');if(!cv)return;
@@ -164,12 +193,16 @@ function draw(){
   ctx.beginPath();ctx.moveTo(pad,H-pad-plotH/2);ctx.lineTo(W-pad,H-pad-plotH/2);ctx.stroke();
   var now=Date.now(),buf=STATE.buffer;
   if(!buf.length)return;
-  ctx.strokeStyle='#00cc66';ctx.lineWidth=1.6;ctx.beginPath();
-  for(var i=0;i<buf.length;i++){var s=buf[i];var x=liveXForTime(s.t,now,10000,W,pad);var y=H-pad-s.thr*plotH;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
-  ctx.stroke();
-  ctx.strokeStyle='#ff5566';ctx.lineWidth=1.6;ctx.beginPath();
-  for(var j=0;j<buf.length;j++){var s2=buf[j];var x2=liveXForTime(s2.t,now,10000,W,pad);var y2=H-pad-s2.brk*plotH;if(j===0)ctx.moveTo(x2,y2);else ctx.lineTo(x2,y2);}
-  ctx.stroke();
+  drawTrace(ctx,buf,now,W,H,pad,plotH,STATE.thrColor,function(s){return s.thr;},false);
+  drawTrace(ctx,buf,now,W,H,pad,plotH,STATE.brkColor,function(s){return s.brk;},false);
+  if(STATE.showClutch){
+    drawTrace(ctx,buf,now,W,H,pad,plotH,STATE.cltColor,function(s){return s.clt;},false);
+  }
+  if(STATE.showSteering){
+    // Raw steering is radians; rescale so ~half a turn fills the chart.
+    var SCALE=Math.PI/2;
+    drawTrace(ctx,buf,now,W,H,pad,plotH,STATE.strColor,function(s){return (s.str||0)/SCALE;},true);
+  }
 }
 if(window.primusOverlay&&typeof window.primusOverlay.onEditMode==='function'){
   window.primusOverlay.onEditMode(function(on){document.body.classList.toggle('edit',!!on);});
@@ -188,6 +221,20 @@ function applyConfig(cfg){
   if(typeof cfg.hl==='string'&&/^#[0-9a-fA-F]{6}$/.test(cfg.hl)){
     root.setProperty('--hl',cfg.hl);
   }
+  if(typeof cfg.throttleColor==='string'&&/^#[0-9a-fA-F]{6}$/.test(cfg.throttleColor)){
+    STATE.thrColor=cfg.throttleColor;
+  }
+  if(typeof cfg.brakeColor==='string'&&/^#[0-9a-fA-F]{6}$/.test(cfg.brakeColor)){
+    STATE.brkColor=cfg.brakeColor;
+  }
+  if(typeof cfg.steeringColor==='string'&&/^#[0-9a-fA-F]{6}$/.test(cfg.steeringColor)){
+    STATE.strColor=cfg.steeringColor;
+  }
+  if(typeof cfg.clutchColor==='string'&&/^#[0-9a-fA-F]{6}$/.test(cfg.clutchColor)){
+    STATE.cltColor=cfg.clutchColor;
+  }
+  if(typeof cfg.showSteering==='boolean')STATE.showSteering=cfg.showSteering;
+  if(typeof cfg.showClutch==='boolean')STATE.showClutch=cfg.showClutch;
 }
 if(window.primusOverlay&&typeof window.primusOverlay.onConfig==='function'){
   window.primusOverlay.onConfig(applyConfig);
