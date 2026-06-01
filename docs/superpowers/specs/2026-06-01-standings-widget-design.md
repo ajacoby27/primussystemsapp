@@ -45,6 +45,8 @@ scripts/desktop/standings-core.js (pure helpers, unit-tested)
                                   gapToLeader, separator: boolean }
    predictIRatingChange(myIR, opponentIRs, myPos, numCars)
      → returns { delta, expected } estimate (Coxson approximation)
+   strengthOfField(iRatings)
+     → returns the standard iRacing SoF integer (or null if no valid iRatings)
 ```
 
 **Why two existing frames + new per-car fields, not a new "standings" frame:**
@@ -115,7 +117,7 @@ The function returns an array of `{ idx, pos, where, gapToLeader, lastLap, separ
 ## 5. Widget visual layout (default 500 × 290)
 
 ```
-TRACK 26°C    SIM 14:32    LIVE 19:45    iR +12
+TRACK 26°C   SIM 14:32   LIVE 19:45   SOF 2.6k   iR +12
 ─────────────────────────────────────────────────────────────
 │ P│#  │MFR│ NAME            │ IR  │ LAST     │ GAP    │
 │ 1│#42│MER│ J. Smith         │ 4.4k│ 1:31.456 │   —    │
@@ -133,8 +135,10 @@ TRACK 26°C    SIM 14:32    LIVE 19:45    iR +12
 
 **Styling:**
 - Background, opacity, highlight color: same CSS-variable plumbing the other widgets use (`--bg-r/g/b`, `--bg-opacity`, `--hl`). Driven by `overlay:config` IPC.
-- Top bar adds an **iR delta** stat (`iR +12` / `iR -8`) to the right of Track / Sim / Live. Colored green for positive, red for negative, grey when the predictor can't compute (no iRating, or no opponents).
-- The iR delta is recomputed on every `relative` frame from the player's iRating (roster), opponents' iRatings (roster), current position (relative.cars), and total car count (`relative.cars.length`).
+- Top bar adds two iRating-derived stats:
+  - **SOF** (`SOF 2.6k`) — Strength of Field, computed once per roster update via `strengthOfField(roster.drivers.map(d => d.iRating))`. Displayed as `Nk` for ≥ 1000, plain integer otherwise.
+  - **iR delta** (`iR +12` / `iR -8`) — predicted iRating change at the current finishing position. Colored green for positive, red for negative, grey when the predictor can't compute (no iRating, or no opponents).
+- iR delta is recomputed on every `relative` frame from the player's iRating (roster), opponents' iRatings (roster), current position (relative.cars), and total car count (`relative.cars.length`).
 - 4 px class-color stripe on each row's left edge (`classColor` from roster).
 - License-colored iRating pill (`licColor` from roster), text auto-flipped between black and white for contrast.
 - 3-letter manufacturer text label (`mfr` from roster).
@@ -157,6 +161,7 @@ TRACK 26°C    SIM 14:32    LIVE 19:45    iR +12
 ```js
 export function pickStandingsRows(cars, myCarIdx, leaderCount = 3, neighborCount = 3) { ... }
 export function predictIRatingChange(myIR, opponentIRs, myPos, numCars) { ... }
+export function strengthOfField(iRatings) { ... }
 ```
 
 ### `pickStandingsRows`
@@ -196,6 +201,22 @@ If `myIR < 100`, returns `{ delta: null, expected: null }` (drivers with no iRat
 - Higher-iR driver crashing to last → large negative delta.
 - Field with no valid opponent iRatings → `{ delta: 0, expected: 0 }`.
 - `myIR < 100` → `{ delta: null, expected: null }`.
+
+### `strengthOfField`
+
+Implements iRacing's well-known SoF formula:
+
+```
+SoF = round( (1600 / ln 2) * ln( N / Σ 2^(-R_i / 1600) ) )
+```
+
+(summed over the N valid-iR cars on the grid). Returns `null` if no valid iRatings exist. Drivers with `iRating < 100` are filtered out before the calculation (same convention iRacing uses for unrated rookies).
+
+**Tested behaviours:**
+- 10 drivers all at 2000 iR → SoF ≈ 2000.
+- Mixed field (1000, 2000, 3000) → SoF in between, biased toward the higher values (the formula's log-sum favours stronger fields).
+- Empty array → `null`.
+- All invalid iRatings (< 100) → `null`.
 
 ---
 
@@ -280,7 +301,7 @@ The Primus Live page picks up the new row automatically.
 
 ## 13. Testing
 
-- `scripts/desktop/standings-core.test.js` — unit tests for `pickStandingsRows` (8 cases) and `predictIRatingChange` (5 cases). ~13 tests total.
+- `scripts/desktop/standings-core.test.js` — unit tests for `pickStandingsRows` (8 cases), `predictIRatingChange` (5 cases), and `strengthOfField` (4 cases). ~17 tests total.
 - `scripts/desktop/overlay-state.test.js` — one new test asserting `DEFAULTS.standings` exists.
 - No Electron-specific tests. Bridge + widget integration is verified manually:
   1. Open Primus, enable the Standings overlay, drive a session.
@@ -289,7 +310,7 @@ The Primus Live page picks up the new row automatically.
   4. Drive around the grid; rows reshuffle as positions change, iR delta in the top bar tracks expected gain.
   5. Quit iRacing → overlay disappears via the existing auto-close.
 
-`npm test` goes from 103 → ~117.
+`npm test` goes from 103 → ~121.
 
 ---
 
