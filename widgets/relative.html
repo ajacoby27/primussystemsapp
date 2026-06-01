@@ -52,9 +52,27 @@
     line-height: 1;
   }
   .chrome button:hover { background: rgba(255, 255, 255, 0.18); }
+  .top-bar {
+    position: absolute;
+    top: 4px; left: 6px; right: 32px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.65);
+    z-index: 3;
+  }
+  .top-bar .stat { display: inline-flex; gap: 4px; align-items: baseline; }
+  .top-bar .stat .lbl { color: rgba(255, 255, 255, 0.42); }
+  .top-bar .stat .val { color: rgba(255, 255, 255, 0.92); font-weight: 600; font-variant-numeric: tabular-nums; }
   .grid {
     position: absolute;
-    top: 4px; left: 0; right: 0; bottom: 4px;
+    top: 26px; left: 0; right: 0; bottom: 4px;
     overflow: hidden;
   }
   table.rel {
@@ -77,14 +95,24 @@
     letter-spacing: 0.4px;
   }
   table.rel td.cstripe { width: 4px; padding: 0; }
+  table.rel td.pos {
+    text-align: right;
+    width: 30px;
+    color: rgba(255, 255, 255, 0.55);
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    padding-left: 8px;
+  }
+  table.rel td.pos b { color: rgba(255, 255, 255, 0.85); font-weight: 600; }
   table.rel td.num {
     text-align: right;
-    width: 42px;
+    width: 36px;
     color: rgba(255, 255, 255, 0.55);
     font-family: 'Barlow Condensed', sans-serif;
     font-size: 13px;
     letter-spacing: 0.08em;
-    padding-left: 8px;
+    padding-left: 4px;
   }
   table.rel td.name {
     max-width: 0; width: 100%;
@@ -93,6 +121,22 @@
     font-size: 12px;
     letter-spacing: 0.2px;
     padding-left: 6px;
+  }
+  table.rel td.mfr {
+    width: 36px;
+    text-align: center;
+    padding-right: 4px;
+  }
+  .mfr-tag {
+    display: inline-block;
+    padding: 2px 5px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.85);
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 9.5px;
+    letter-spacing: 0.12em;
+    font-weight: 700;
   }
   table.rel td.irbox {
     width: 56px;
@@ -164,6 +208,11 @@
     <button id="lockBtn" title="Lock overlay (Ctrl+Shift+O)">&#128274;</button>
     <button id="closeBtn" title="Close overlay">&times;</button>
   </div>
+  <div class="top-bar">
+    <div class="stat"><span class="lbl">Track</span><span class="val" id="topTrack">&mdash;</span></div>
+    <div class="stat"><span class="lbl">Sim</span><span class="val" id="topSim">&mdash;</span></div>
+    <div class="stat"><span class="lbl">Live</span><span class="val" id="topLive">&mdash;</span></div>
+  </div>
   <div class="grid"><table class="rel" id="relTable"></table></div>
   <div class="status"></div>
 <script>
@@ -196,7 +245,29 @@ function computeRelativeRows(cars,myCarIdx,lapTime,before,after){
   return enriched.slice(start,end);
 }
 
-var STATE={ws:null,_reconnect:0,roster:null,relative:null};
+var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null};
+function fmtClock(secs){
+  if(typeof secs!=='number'||!Number.isFinite(secs))return '--:--';
+  var s=((secs%86400)+86400)%86400;
+  var h=Math.floor(s/3600)%24;
+  var m=Math.floor((s%3600)/60);
+  return (h<10?'0':'')+h+':'+(m<10?'0':'')+m;
+}
+function fmtTemp(c){
+  if(typeof c!=='number'||!Number.isFinite(c))return '--';
+  return Math.round(c)+'°C';
+}
+function realClock(){
+  var d=new Date();
+  return (d.getHours()<10?'0':'')+d.getHours()+':'+(d.getMinutes()<10?'0':'')+d.getMinutes();
+}
+function renderTopBar(){
+  var w=STATE.weather||{};
+  var tt=document.getElementById('topTrack');if(tt)tt.textContent=fmtTemp(w.trackTemp);
+  var ts=document.getElementById('topSim');if(ts)ts.textContent=fmtClock(w.simTime);
+  var tl=document.getElementById('topLive');if(tl)tl.textContent=realClock();
+}
+setInterval(renderTopBar,1000);
 function setStatus(cls){
   document.body.classList.remove('bridge-offline','waiting','empty','live');
   if(cls)document.body.classList.add(cls);
@@ -261,10 +332,14 @@ function render(){
       irPill='<span class="ir-pill empty">&mdash;</span>';
     }
     var numStr=drv.number?'#'+esc(drv.number):'';
+    var posStr=car.pos?'<b>'+car.pos+'</b>':'';
+    var mfrStr=drv.mfr?'<span class="mfr-tag">'+esc(drv.mfr)+'</span>':'';
     html+='<tr class="'+(r.where==='self'?'self':'')+'">';
     html+=  '<td class="cstripe" style="background:'+esc(classColor)+';"></td>';
+    html+=  '<td class="pos">'+posStr+'</td>';
     html+=  '<td class="num">'+numStr+'</td>';
     html+=  '<td class="name">'+nameStr+pitTag+'</td>';
+    html+=  '<td class="mfr">'+mfrStr+'</td>';
     html+=  '<td class="irbox">'+irPill+'</td>';
     html+=  '<td class="gap '+gapCls+'">'+gapStr+'</td>';
     html+='</tr>';
@@ -297,6 +372,7 @@ function connect(){
     }
     if(o.kind==='roster'){STATE.roster=o;render();return;}
     if(o.kind==='relative'){STATE.relative=o;render();return;}
+    if(o.kind==='weather'){STATE.weather=o;renderTopBar();return;}
   };
   ws.onclose=function(){if(STATE.ws!==ws)return;STATE.ws=null;setStatus('bridge-offline');scheduleReconnect();};
   ws.onerror=function(){try{ws.close();}catch(_){}};

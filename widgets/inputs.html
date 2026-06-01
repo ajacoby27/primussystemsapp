@@ -199,8 +199,10 @@ function draw(){
     drawTrace(ctx,buf,now,W,H,pad,plotH,STATE.cltColor,function(s){return s.clt;},false);
   }
   if(STATE.showSteering){
-    // Raw steering is radians; rescale so ~half a turn fills the chart.
-    var SCALE=Math.PI/2;
+    // Raw steering is radians. Sim wheels rotate up to ±360° (~±2π) in GT
+    // cars, so divide by 2π — a full turn each way fills the chart. That
+    // keeps the trace readable through a 90° corner instead of clipping.
+    var SCALE=2*Math.PI;
     drawTrace(ctx,buf,now,W,H,pad,plotH,STATE.strColor,function(s){return (s.str||0)/SCALE;},true);
   }
 }

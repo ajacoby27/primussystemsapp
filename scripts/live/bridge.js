@@ -6,7 +6,7 @@
 // Wire format:
 //   status frame:    { kind: 'status',   iracing: bool, onTrack: bool }
 //   telemetry frame: { t: ms, thr: 0-1, brk: 0-1, clt: 0-1, str: rad, onTrack: true, yaw: rad }
-//   weather frame:   { kind: 'weather',  windSpeed: m/s, windDir: rad } — every ~500 ms
+//   weather frame:   { kind: 'weather',  windSpeed: m/s, windDir: rad, trackTemp: C, airTemp: C, simTime: sec } — every ~500 ms
 //   roster frame:    { kind: 'roster',   myCarIdx, estLapTime, drivers: [...] } — on connect / new clients
 //   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime}] } — every 100 ms
 import { WebSocketServer } from 'ws';
@@ -63,6 +63,14 @@ function buildRoster(driverInfo) {
     } else if (typeof d.LicColor === 'string' && d.LicColor.startsWith('#')) {
       licColor = d.LicColor;
     }
+    // 3-letter manufacturer abbreviation from CarScreenName (e.g.
+    // "BMW M4 GT3 EVO" -> "BMW", "Porsche 911 GT3 R" -> "POR"). Avoids
+    // shipping any trademarked logo art; the widget just renders the text.
+    let mfr = '';
+    if (typeof d.CarScreenName === 'string' && d.CarScreenName.length) {
+      const first = d.CarScreenName.trim().split(/[\s-]+/)[0] || '';
+      mfr = first.slice(0, 3).toUpperCase();
+    }
     drivers.push({
       idx: d.CarIdx,
       name: typeof d.UserName === 'string' && d.UserName ? d.UserName : ('CarIdx ' + d.CarIdx),
@@ -73,6 +81,7 @@ function buildRoster(driverInfo) {
       licColor,
       classId: typeof d.CarClassID === 'number' ? d.CarClassID : 0,
       classColor,
+      mfr,
     });
   }
   if (!drivers.length) return null;
@@ -94,7 +103,17 @@ function pushWeather() {
     const wSpeed = ir.get(VARS.WIND_VEL)[0];
     const wDir   = ir.get(VARS.WIND_DIR)[0];
     if (typeof wSpeed !== 'number' || typeof wDir !== 'number') return;
-    const frame = { kind: 'weather', windSpeed: wSpeed, windDir: wDir };
+    const tTrack = ir.get(VARS.TRACK_TEMP_CREW);
+    const tAir   = ir.get(VARS.AIR_TEMP);
+    const sTime  = ir.get(VARS.SESSION_TIME_OF_DAY);
+    const frame = {
+      kind: 'weather',
+      windSpeed: wSpeed,
+      windDir:   wDir,
+      trackTemp: tTrack && typeof tTrack[0] === 'number' ? tTrack[0] : null,
+      airTemp:   tAir   && typeof tAir[0]   === 'number' ? tAir[0]   : null,
+      simTime:   sTime  && typeof sTime[0]  === 'number' ? sTime[0]  : null,
+    };
     lastWeather = frame;
     broadcast(frame);
   } catch (_) { /* ignore — telemetry loop will surface disconnects */ }
