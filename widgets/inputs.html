@@ -16,15 +16,20 @@
     -webkit-app-region: no-drag;
   }
   body.edit { border-color: #A78BFA; }
-  body.edit .drag-bar {
-    -webkit-app-region: drag;
+  /* In edit mode, the entire surface is draggable; chrome buttons override
+     back to no-drag so they remain clickable. */
+  .drag-overlay {
     position: absolute;
-    top: 0; left: 0; right: 28px; height: 16px;
-    background: linear-gradient(180deg, rgba(167, 139, 250, 0.18), transparent);
+    inset: 0;
+    z-index: 5;
+    display: none;
     cursor: move;
-    z-index: 10;
   }
-  body:not(.edit) .drag-bar,
+  body.edit .drag-overlay {
+    display: block;
+    -webkit-app-region: drag;
+    background: linear-gradient(180deg, rgba(167, 139, 250, 0.06), transparent 30%);
+  }
   body:not(.edit) .chrome { display: none; }
   .chrome {
     position: absolute; top: 4px; right: 4px;
@@ -78,7 +83,7 @@
 </style>
 </head>
 <body>
-  <div class="drag-bar"></div>
+  <div class="drag-overlay"></div>
   <div class="chrome">
     <button id="lockBtn" title="Lock overlay (Ctrl+Shift+O)">&#128274;</button>
     <button id="closeBtn" title="Close overlay">&times;</button>
