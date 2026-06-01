@@ -4,8 +4,9 @@
 // Run with:  node scripts/live/bridge.js   (or  npm run live)
 //
 // Wire format (same as mock-bridge.js):
-//   status frame:    { kind: 'status', iracing: bool, onTrack: bool }
+//   status frame:    { kind: 'status',  iracing: bool, onTrack: bool }
 //   telemetry frame: { t: ms, thr: 0-1, brk: 0-1, onTrack: true }
+//   weather frame:   { kind: 'weather', windSpeed: m/s, windDir: rad } — every ~5 s
 import { WebSocketServer } from 'ws';
 import { IRSDK, VARS } from '@emiliosp/node-iracing-sdk';
 
@@ -23,15 +24,28 @@ function broadcast(obj) {
 let iracingConnected = false;
 let onTrack = false;
 let retrying = false;
+let lastWeather = null; // { windSpeed, windDir } — cached so reconnecting clients get it
 function pushStatus() {
   broadcast({ kind: 'status', iracing: iracingConnected, onTrack });
+}
+function pushWeather() {
+  if (!ir) return;
+  try {
+    const wSpeed = ir.get(VARS.WIND_VEL)[0];
+    const wDir   = ir.get(VARS.WIND_DIR)[0];
+    if (typeof wSpeed !== 'number' || typeof wDir !== 'number') return;
+    const frame = { kind: 'weather', windSpeed: wSpeed, windDir: wDir };
+    lastWeather = frame;
+    broadcast(frame);
+  } catch (_) { /* ignore — telemetry loop will surface disconnects */ }
 }
 
 wss.on('connection', (ws) => {
   clients.add(ws);
   console.log('[bridge] client connected (' + clients.size + ' total)');
-  // Send current status to the new client immediately
+  // Send current status (and last known weather) to the new client immediately
   ws.send(JSON.stringify({ kind: 'status', iracing: iracingConnected, onTrack }));
+  if (lastWeather) ws.send(JSON.stringify(lastWeather));
   ws.on('close', () => {
     clients.delete(ws);
     console.log('[bridge] client gone (' + clients.size + ' total)');
@@ -44,6 +58,7 @@ console.log('bridge listening on ws://' + HOST + ':' + PORT);
 // If iRacing is not running, IRSDK.connect() throws — we retry every second.
 let ir = null;
 let telemetryInterval = null;
+let weatherInterval = null;
 
 async function tryConnect() {
   if (retrying) return;
@@ -54,6 +69,8 @@ async function tryConnect() {
     iracingConnected = true;
     console.log('[bridge] iRacing connected');
     pushStatus();
+    pushWeather();
+    weatherInterval = setInterval(pushWeather, 5000);
     startTelemetry();
   } catch {
     // iRacing not running yet — try again in 1 s
@@ -87,6 +104,8 @@ function startTelemetry() {
       // iRacing disconnected mid-session
       clearInterval(telemetryInterval);
       telemetryInterval = null;
+      if (weatherInterval) { clearInterval(weatherInterval); weatherInterval = null; }
+      lastWeather = null;
       ir = null;
       iracingConnected = false;
       onTrack = false;
