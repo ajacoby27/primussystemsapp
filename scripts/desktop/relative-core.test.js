@@ -39,7 +39,7 @@ test('computeRelativeRows tags the user row as self with gap 0', () => {
   assert.strictEqual(me.gap, 0);
 });
 
-test('computeRelativeRows sorts strictly by gap ascending', () => {
+test('computeRelativeRows sorts by gap descending (ahead at top)', () => {
   const cars = [
     { idx: 0, estTime: 10 },
     { idx: 1, estTime: 30 },
@@ -49,7 +49,7 @@ test('computeRelativeRows sorts strictly by gap ascending', () => {
   ];
   const rows = computeRelativeRows(cars, 1, 90, 5, 5);
   for (let i = 1; i < rows.length; i++) {
-    assert.ok(rows[i].gap >= rows[i - 1].gap, 'rows must be sorted by gap ascending');
+    assert.ok(rows[i].gap <= rows[i - 1].gap, 'rows must be sorted by gap descending');
   }
 });
 
@@ -71,13 +71,20 @@ test('computeRelativeRows returns fewer rows when fewer cars exist (no padding)'
   assert.strictEqual(rows.find((r) => r.where === 'self').idx, 1);
 });
 
-test('computeRelativeRows marks ahead/behind by wrapped gap sign', () => {
+test('computeRelativeRows: smaller estTime than me = ahead (positive gap)', () => {
+  // iRacing semantics: CarIdxEstTime is time-to-S/F. A car AHEAD will cross
+  // sooner → smaller estTime. With gap = me.estTime - other.estTime, that
+  // produces a POSITIVE gap.
   const cars = [
-    { idx: 1, estTime: 50 },
-    { idx: 2, estTime: 60 },
-    { idx: 3, estTime: 40 },
+    { idx: 1, estTime: 50 },           // me
+    { idx: 2, estTime: 40 },           // ahead — smaller estTime
+    { idx: 3, estTime: 60 },           // behind — larger estTime
   ];
   const rows = computeRelativeRows(cars, 1, 90, 5, 5);
-  assert.strictEqual(rows.find((r) => r.idx === 2).where, 'ahead');
-  assert.strictEqual(rows.find((r) => r.idx === 3).where, 'behind');
+  const car2 = rows.find((r) => r.idx === 2);
+  const car3 = rows.find((r) => r.idx === 3);
+  assert.strictEqual(car2.where, 'ahead', 'car with smaller estTime should be ahead');
+  assert.ok(car2.gap > 0, 'ahead gap should be positive');
+  assert.strictEqual(car3.where, 'behind', 'car with larger estTime should be behind');
+  assert.ok(car3.gap < 0, 'behind gap should be negative');
 });

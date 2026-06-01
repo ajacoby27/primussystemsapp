@@ -8,7 +8,7 @@
 //   telemetry frame: { t: ms, thr: 0-1, brk: 0-1, onTrack: true, yaw: rad }
 //   weather frame:   { kind: 'weather',  windSpeed: m/s, windDir: rad } — every ~500 ms
 //   roster frame:    { kind: 'roster',   myCarIdx, estLapTime, drivers: [...] } — on connect / new clients
-//   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime}] } — every 500 ms
+//   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime}] } — every 100 ms
 import { WebSocketServer } from 'ws';
 import { IRSDK, VARS, SESSION_DATA_KEYS } from '@emiliosp/node-iracing-sdk';
 
@@ -187,7 +187,7 @@ async function tryConnect() {
     weatherInterval = setInterval(pushWeather, 500);
     pushRoster();
     pushRelative();
-    relativeInterval = setInterval(pushRelative, 500);
+    relativeInterval = setInterval(pushRelative, 100);
     startTelemetry();
   } catch {
     // iRacing not running yet — try again in 1 s
