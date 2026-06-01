@@ -23,4 +23,13 @@ contextBridge.exposeInMainWorld('primus', {
   setOverlayEditMode: (on)    => ipcRenderer.invoke('primus:setOverlayEditMode', !!on),
   overlayIsOpen:      (name)  => ipcRenderer.invoke('primus:overlayIsOpen', name),
   overlayEditMode:    ()      => ipcRenderer.invoke('primus:overlayEditMode'),
+  // Per-overlay enable preference + iRacing presence (sub-project #4.5).
+  setOverlayEnabled:  (name, on) => ipcRenderer.invoke('primus:setOverlayEnabled', name, !!on),
+  overlayEnabled:     (name)     => ipcRenderer.invoke('primus:overlayEnabled', name),
+  iracingState:       ()         => ipcRenderer.invoke('primus:iracingState'),
+  onIracingState: (cb) => {
+    const handler = (_event, msg) => cb(msg);
+    ipcRenderer.on('primus:iracingState', handler);
+    return () => ipcRenderer.removeListener('primus:iracingState', handler);
+  },
 });
