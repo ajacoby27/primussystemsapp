@@ -8,7 +8,7 @@
 //   telemetry frame: { t: ms, thr: 0-1, brk: 0-1, clt: 0-1, str: rad, onTrack: true, yaw: rad }
 //   weather frame:   { kind: 'weather',  windSpeed: m/s, windDir: rad, trackTemp: C, airTemp: C, simTime: sec } — every ~500 ms
 //   roster frame:    { kind: 'roster',   myCarIdx, estLapTime, drivers: [...] } — on connect / new clients
-//   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime}] } — every 33 ms (30 Hz)
+//   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime,f2Time,lastLap}] } — every 33 ms (30 Hz)
 import { WebSocketServer } from 'ws';
 import { IRSDK, VARS, SESSION_DATA_KEYS } from '@emiliosp/node-iracing-sdk';
 
@@ -153,6 +153,8 @@ function pushRelative() {
     const inPit      = ir.get(VARS.CAR_IDX_ON_PIT_ROAD) || [];
     const pos        = ir.get(VARS.CAR_IDX_POSITION) || [];
     const estTime    = ir.get(VARS.CAR_IDX_EST_TIME) || [];
+    const f2Time     = ir.get(VARS.CAR_IDX_F2_TIME) || [];
+    const lastLap    = ir.get(VARS.CAR_IDX_LAST_LAP_TIME) || [];
     const cars = [];
     const len = Math.max(lapDistPct.length, lap.length, pos.length, estTime.length);
     for (let i = 0; i < len; i++) {
@@ -167,6 +169,8 @@ function pushRelative() {
         lapDistPct: dp,
         inPit: !!inPit[i],
         estTime: et,
+        f2Time:  typeof f2Time[i]  === 'number' && Number.isFinite(f2Time[i])  ? f2Time[i]  : 0,
+        lastLap: typeof lastLap[i] === 'number' && Number.isFinite(lastLap[i]) && lastLap[i] > 0 ? lastLap[i] : 0,
       });
     }
     const frame = { kind: 'relative', cars };
