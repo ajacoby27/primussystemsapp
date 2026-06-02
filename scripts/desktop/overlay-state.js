@@ -8,7 +8,7 @@ export const DEFAULTS = {
   wind:      { x: null, y: null, w: 170, h: 170 },
   relative:  { x: null, y: null, w: 420, h: 280 },
   standings: { x: null, y: null, w: 500, h: 290 },
-  // Future widgets (fuel) will be added here in their own sub-projects.
+  fuel:      { x: null, y: null, w: 260, h: 220 },
 };
 
 // Per-overlay user-customizable visual settings. Stored in overlay-state.json

@@ -34,6 +34,12 @@ test('DEFAULTS contains the Standings widget at 500x290', () => {
   assert.strictEqual(DEFAULTS.standings.h, 290);
 });
 
+test('DEFAULTS contains the Fuel widget at 260x220', () => {
+  assert.ok(DEFAULTS.fuel);
+  assert.strictEqual(DEFAULTS.fuel.w, 260);
+  assert.strictEqual(DEFAULTS.fuel.h, 220);
+});
+
 test('settingsFor returns defaults when state has none', () => {
   const s = settingsFor({}, 'inputs');
   assert.strictEqual(s.bg, DEFAULT_SETTINGS.bg);
