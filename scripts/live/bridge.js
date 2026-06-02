@@ -9,6 +9,7 @@
 //   weather frame:   { kind: 'weather',  windSpeed: m/s, windDir: rad, trackTemp: C, airTemp: C, simTime: sec } — every ~500 ms
 //   roster frame:    { kind: 'roster',   myCarIdx, estLapTime, drivers: [...] } — on connect / new clients
 //   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime,f2Time,lastLap}] } — every 33 ms (30 Hz)
+//   fuel frame:      { kind: 'fuel', current, avgPerLap, lapsThisStint, sessionType, lapsRemainInSession, lapsLeftAtPace, refuelToFinish } — every 500 ms
 import { WebSocketServer } from 'ws';
 import { IRSDK, VARS, SESSION_DATA_KEYS } from '@emiliosp/node-iracing-sdk';
 
@@ -29,7 +30,21 @@ let retrying = false;
 let lastWeather = null;   // { windSpeed, windDir } — cached so reconnecting clients get it
 let lastRoster = null;    // { kind:'roster', myCarIdx, estLapTime, drivers }
 let lastRelative = null;  // { kind:'relative', cars }
+let lastFuel = null;      // { kind:'fuel', current, avgPerLap, ... }
 let relativeInterval = null;
+let fuelInterval = null;
+
+// Stint accounting state — see fuel-core.pushLapDelta.
+const fuelState = {
+  lapDeltas: [],
+  lastFuelAtLap: null,
+  lastLapNum: null,
+};
+
+// fuel-core helpers are loaded asynchronously (ESM). Filled in at iRacing
+// connect by an inline `await import` in tryConnect. Defaults to null so
+// pushFuel can no-op until ready.
+let fuelCore = null;
 
 function buildRoster(driverInfo) {
   // The SDK returns DriverInfo as an already-parsed object — Drivers[] is an
@@ -179,6 +194,86 @@ function pushRelative() {
   } catch (_) { /* ignore — telemetry loop will surface disconnects */ }
 }
 
+function detectSessionType() {
+  if (!ir || !ir.getSessionInfo) return null;
+  try {
+    const sessionInfo = ir.getSessionInfo(SESSION_DATA_KEYS.SESSION_INFO);
+    if (!sessionInfo || !Array.isArray(sessionInfo.Sessions)) return null;
+    const numArr = ir.get(VARS.SESSION_NUM);
+    const num = numArr && typeof numArr[0] === 'number' ? numArr[0] : 0;
+    const sess = sessionInfo.Sessions.find((s) => s && s.SessionNum === num);
+    const type = sess && typeof sess.SessionType === 'string' ? sess.SessionType.toLowerCase() : null;
+    if (!type) return null;
+    if (type.includes('race')) return 'race';
+    if (type.includes('qual')) return 'qualify';
+    if (type.includes('practice') || type.includes('warmup')) return 'practice';
+    return type;
+  } catch (_) { return null; }
+}
+
+function lapsRemainForSession(sessionType) {
+  if (sessionType !== 'race') return null;
+  try {
+    const lapsRemEx = ir.get(VARS.SESSION_LAPS_REMAIN_EX);
+    if (lapsRemEx && typeof lapsRemEx[0] === 'number' && lapsRemEx[0] > 0 && Number.isFinite(lapsRemEx[0])) {
+      return Math.floor(lapsRemEx[0]);
+    }
+    const timeRem = ir.get(VARS.SESSION_TIME_REMAIN);
+    const lastLap = ir.get(VARS.LAP_LAST_LAP_TIME);
+    if (timeRem && lastLap
+        && typeof timeRem[0] === 'number' && timeRem[0] > 0
+        && typeof lastLap[0] === 'number' && lastLap[0] > 0) {
+      return timeRem[0] / lastLap[0];
+    }
+  } catch (_) { /* noop */ }
+  return null;
+}
+
+function pushFuel() {
+  if (!ir || !fuelCore) return;
+  try {
+    const fuelArr = ir.get(VARS.FUEL_LEVEL);
+    const lapArr  = ir.get(VARS.LAP_COMPLETED);
+    if (!fuelArr || !lapArr) return;
+    const current = typeof fuelArr[0] === 'number' && Number.isFinite(fuelArr[0]) ? fuelArr[0] : null;
+    const currLap = typeof lapArr[0] === 'number' ? lapArr[0] : null;
+    if (current === null || currLap === null) return;
+
+    if (fuelState.lastLapNum === null) {
+      fuelState.lastLapNum = currLap;
+      fuelState.lastFuelAtLap = current;
+    } else if (currLap !== fuelState.lastLapNum) {
+      const next = fuelCore.pushLapDelta(
+        { lapDeltas: fuelState.lapDeltas },
+        fuelState.lastFuelAtLap,
+        current,
+      );
+      fuelState.lapDeltas = next.lapDeltas;
+      fuelState.lastFuelAtLap = current;
+      fuelState.lastLapNum = currLap;
+    }
+
+    const avg = fuelCore.averagePerLap(fuelState.lapDeltas);
+    const sessionType = detectSessionType();
+    const lapsRemainInSession = lapsRemainForSession(sessionType);
+    const lapsLeft = fuelCore.lapsLeftAtPace(current, avg);
+    const refuel = fuelCore.refuelToFinish(current, avg, lapsRemainInSession);
+
+    const frame = {
+      kind: 'fuel',
+      current,
+      avgPerLap: avg,
+      lapsThisStint: fuelState.lapDeltas.length,
+      sessionType,
+      lapsRemainInSession,
+      lapsLeftAtPace: lapsLeft,
+      refuelToFinish: refuel,
+    };
+    lastFuel = frame;
+    broadcast(frame);
+  } catch (_) { /* ignore; telemetry loop will surface disconnects */ }
+}
+
 wss.on('connection', (ws) => {
   clients.add(ws);
   console.log('[bridge] client connected (' + clients.size + ' total)');
@@ -187,6 +282,7 @@ wss.on('connection', (ws) => {
   if (lastWeather)  ws.send(JSON.stringify(lastWeather));
   if (lastRoster)   ws.send(JSON.stringify(lastRoster));
   if (lastRelative) ws.send(JSON.stringify(lastRelative));
+  if (lastFuel)     ws.send(JSON.stringify(lastFuel));
   ws.on('close', () => {
     clients.delete(ws);
     console.log('[bridge] client gone (' + clients.size + ' total)');
@@ -209,6 +305,10 @@ async function tryConnect() {
     retrying = false;
     iracingConnected = true;
     console.log('[bridge] iRacing connected');
+    if (!fuelCore) {
+      try { fuelCore = await import('../desktop/fuel-core.js'); }
+      catch (err) { console.warn('[bridge] fuel-core failed to load:', err.message); }
+    }
     pushStatus();
     pushWeather();
     weatherInterval = setInterval(pushWeather, 500);
@@ -217,6 +317,8 @@ async function tryConnect() {
     // 30 Hz keeps the Relative gaps responsive without significantly more
     // bandwidth on localhost. Same data shape as before.
     relativeInterval = setInterval(pushRelative, 33);
+    pushFuel();
+    fuelInterval = setInterval(pushFuel, 500);
     startTelemetry();
   } catch {
     // iRacing not running yet — try again in 1 s
@@ -269,9 +371,14 @@ function startTelemetry() {
       telemetryInterval = null;
       if (weatherInterval)  { clearInterval(weatherInterval);  weatherInterval  = null; }
       if (relativeInterval) { clearInterval(relativeInterval); relativeInterval = null; }
+      if (fuelInterval)     { clearInterval(fuelInterval);     fuelInterval     = null; }
       lastWeather = null;
       lastRoster = null;
       lastRelative = null;
+      lastFuel = null;
+      fuelState.lapDeltas = [];
+      fuelState.lastFuelAtLap = null;
+      fuelState.lastLapNum = null;
       ir = null;
       iracingConnected = false;
       onTrack = false;
