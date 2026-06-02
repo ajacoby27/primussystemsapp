@@ -10941,6 +10941,15 @@ var OVERLAYS_AVAILABLE = [
       { type:'color',  key:'hl',     label:'Highlight color' },
       { type:'number', key:'target', label:'Fuel target (L)', min:0, max:200, def:0 }
     ]
+  },
+  { name: 'tyres', title: 'Tyres', subtitle: 'Live tread temperatures for all 4 tyres (inner / middle / outer).',
+    config: [
+      { type:'opacity' },
+      { type:'color',  key:'bg',         label:'Background' },
+      { type:'color',  key:'hl',         label:'Highlight color' },
+      { type:'number', key:'optimalMin', label:'Optimal min (°C)', min:40, max:140, def:80 },
+      { type:'number', key:'optimalMax', label:'Optimal max (°C)', min:40, max:140, def:100 }
+    ]
   }
 ];
 function renderOverlayList(){
