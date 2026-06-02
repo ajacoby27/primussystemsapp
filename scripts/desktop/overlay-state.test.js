@@ -28,6 +28,12 @@ test('DEFAULTS contains the Relative widget at 420x280', () => {
   assert.strictEqual(DEFAULTS.relative.h, 280);
 });
 
+test('DEFAULTS contains the Standings widget at 500x290', () => {
+  assert.ok(DEFAULTS.standings);
+  assert.strictEqual(DEFAULTS.standings.w, 500);
+  assert.strictEqual(DEFAULTS.standings.h, 290);
+});
+
 test('settingsFor returns defaults when state has none', () => {
   const s = settingsFor({}, 'inputs');
   assert.strictEqual(s.bg, DEFAULT_SETTINGS.bg);
