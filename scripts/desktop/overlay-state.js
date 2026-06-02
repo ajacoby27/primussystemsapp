@@ -27,6 +27,7 @@ function acceptValue(key, value) {
   if (key === 'opacity') return typeof value === 'number' && value >= 0 && value <= 1;
   if (typeof value === 'string') return /^#[0-9a-fA-F]{6}$/.test(value);
   if (typeof value === 'boolean') return true;
+  if (typeof value === 'number' && Number.isFinite(value)) return true;
   return false;
 }
 

@@ -70,6 +70,11 @@ test('mergeSettings ignores invalid partials', () => {
   assert.strictEqual(state._settings.inputs.opacity, DEFAULT_SETTINGS.opacity);
 });
 
+test('mergeSettings accepts any finite number for non-opacity keys', () => {
+  const state = mergeSettings({}, 'standings', { leaderCount: 5 });
+  assert.strictEqual(state._settings.standings.leaderCount, 5);
+});
+
 test('defaultFor("inputs") returns the inputs default', () => {
   const d = defaultFor('inputs');
   assert.strictEqual(d.w, 400);
