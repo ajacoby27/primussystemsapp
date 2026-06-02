@@ -8,6 +8,23 @@ const path = require('path');
 const fs = require('fs');
 const { WebSocket } = require('ws');
 
+// Refuse to start a second Primus. The supervisor (bridge + watcher) and the
+// overlay BrowserWindows are all owned by this process; if a second instance
+// launches it would spawn a parallel set of overlays on top of the existing
+// ones — that's the "I have two of everything" bug the user reported.
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+  process.exit(0);
+}
+app.on('second-instance', () => {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+});
+
 const CHILDREN = {
   bridge:  { script: path.join(__dirname, 'scripts', 'live',      'bridge.js') },
   watcher: { script: path.join(__dirname, 'scripts', 'telemetry', 'watch.js') },

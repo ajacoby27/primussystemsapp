@@ -153,6 +153,10 @@ function pushRoster() {
 
 function pushRelative() {
   if (!ir) return;
+  // Skip when not on track — the player is in a menu/garage and overlays
+  // are closed anyway. Saves the ~30 Hz cost of reading 8 CarIdx arrays
+  // + JSON serialising + broadcasting for nothing.
+  if (!onTrack) return;
   // Retry roster every tick until we have one. getSessionInfo() can be empty
   // for the first second or two after iRacing connects (the YAML hasn't been
   // populated yet); without the retry the widget would be stuck "Waiting for
@@ -231,6 +235,7 @@ function lapsRemainForSession(sessionType) {
 
 function pushFuel() {
   if (!ir || !fuelCore) return;
+  if (!onTrack) return;  // same reasoning as pushRelative
   try {
     const fuelArr = ir.get(VARS.FUEL_LEVEL);
     const lapArr  = ir.get(VARS.LAP_COMPLETED);

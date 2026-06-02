@@ -260,7 +260,7 @@ function strengthOfField(iRs){
   return Math.round(SCALE*Math.log(v.length/s));
 }
 
-var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,leaderCount:3,neighborCount:3,_dirty:false,_raf:0};
+var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,leaderCount:3,neighborCount:3,_dirty:false,_raf:0,_lastHtml:''};
 function scheduleRender(){
   STATE._dirty=true;
   if(STATE._raf)return;
@@ -421,7 +421,13 @@ function render(){
     html+='</tr>';
   }
   html+='</tbody>';
-  tbl.innerHTML=html;
+  // Skip the DOM write when the new table HTML matches the last one — most
+  // 30 Hz ticks don't actually change anything visible. Saves the parse +
+  // layout cost outright.
+  if(html!==STATE._lastHtml){
+    STATE._lastHtml=html;
+    tbl.innerHTML=html;
+  }
   renderTopIRStats();
 }
 

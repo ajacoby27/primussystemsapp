@@ -245,7 +245,7 @@ function computeRelativeRows(cars,myCarIdx,lapTime,before,after){
   return enriched.slice(start,end);
 }
 
-var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,_dirty:false,_raf:0};
+var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,_dirty:false,_raf:0,_lastHtml:''};
 function scheduleRender(){
   STATE._dirty=true;
   if(STATE._raf)return;
@@ -355,6 +355,11 @@ function render(){
     html+='</tr>';
   }
   html+='</tbody>';
+  // Skip the DOM write when the computed table HTML is byte-identical to
+  // the last frame. Saves the parse + tree rebuild + style/layout cost on
+  // every iRacing tick where nothing visible changed.
+  if(html===STATE._lastHtml)return;
+  STATE._lastHtml=html;
   tbl.innerHTML=html;
 }
 function fmtNameWithInitial(name){
