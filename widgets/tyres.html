@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Primus &mdash; Tyres</title>
+<style>
+  :root {
+    --bg-r: 8; --bg-g: 12; --bg-b: 22; --bg-opacity: 0.6;
+    --hl: #A78BFA;
+  }
+  html, body {
+    margin: 0; padding: 0;
+    width: 100vw; height: 100vh;
+    overflow: hidden;
+    background: rgba(var(--bg-r), var(--bg-g), var(--bg-b), var(--bg-opacity));
+    color: #e8e8ee;
+    font-family: 'Barlow', 'Segoe UI', sans-serif;
+    border: 1px solid transparent;
+    box-sizing: border-box;
+    -webkit-app-region: no-drag;
+  }
+  body.edit { border-color: var(--hl); }
+  .drag-overlay {
+    position: absolute; inset: 0; z-index: 5;
+    display: none; cursor: move;
+  }
+  body.edit .drag-overlay {
+    display: block; -webkit-app-region: drag;
+  }
+  body:not(.edit) .chrome { display: none; }
+  .chrome {
+    position: absolute; top: 4px; right: 4px;
+    display: flex; gap: 4px; z-index: 11;
+  }
+  .chrome button {
+    -webkit-app-region: no-drag;
+    background: rgba(255, 255, 255, 0.08);
+    color: #e8e8ee;
+    border: 1px solid var(--hl);
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 10px;
+    padding: 2px 6px;
+    line-height: 1;
+  }
+  .chrome button:hover { background: rgba(255, 255, 255, 0.18); }
+  .heading {
+    position: absolute; top: 6px; left: 10px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.55);
+    z-index: 3;
+  }
+  .grid {
+    position: absolute;
+    top: 28px; left: 12px; right: 12px; bottom: 12px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 14px 18px;
+  }
+  .tyre {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    border-radius: 4px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .tyre .zone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: #0e0e14;
+    font-variant-numeric: tabular-nums;
+    padding: 6px 0;
+  }
+  .zone.t-cold    { background: #1f5fbf; color: #fff; }
+  .zone.t-warming { background: #3bb1c4; color: #0e0e14; }
+  .zone.t-optimal { background: #57c25b; color: #0e0e14; }
+  .zone.t-warm    { background: #e0c041; color: #0e0e14; }
+  .zone.t-hot     { background: #d6534b; color: #fff; }
+  .zone.t-empty   { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.45); }
+  .status {
+    position: absolute; bottom: 4px; left: 8px;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 1px 6px;
+    border-radius: 8px;
+    color: #ccc;
+    background: rgba(85, 85, 85, 0.55);
+    z-index: 8;
+    display: none;
+  }
+  body.bridge-offline .status,
+  body.waiting .status { display: inline-block; }
+  body.bridge-offline .status::before { content: 'Bridge offline'; }
+  body.waiting .status::before { content: 'Waiting for iRacing'; }
+</style>
+</head>
+<body class="bridge-offline">
+  <div class="drag-overlay"></div>
+  <div class="chrome">
+    <button id="lockBtn" title="Lock overlay (Ctrl+Shift+O)">&#128274;</button>
+    <button id="closeBtn" title="Close overlay">&times;</button>
+  </div>
+  <div class="heading">Tyres</div>
+  <div class="grid">
+    <div class="tyre" id="lf"></div>
+    <div class="tyre" id="rf"></div>
+    <div class="tyre" id="lr"></div>
+    <div class="tyre" id="rr"></div>
+  </div>
+  <div class="status"></div>
+<script>
+// Inline copy of scripts/desktop/tyres-core.js — keeps the widget
+// dependency-free (single-file pattern shared with other widgets).
+function colorForTemp(c,optimalMin,optimalMax){
+  if(optimalMin==null)optimalMin=80;
+  if(optimalMax==null)optimalMax=100;
+  if(typeof c!=='number'||!Number.isFinite(c))return 'empty';
+  if(c<optimalMin-20)return 'cold';
+  if(c<optimalMin)return 'warming';
+  if(c<=optimalMax)return 'optimal';
+  if(c<=optimalMax+10)return 'warm';
+  return 'hot';
+}
+function formatTemp(c,units){
+  if(typeof c!=='number'||!Number.isFinite(c))return '—';
+  if(units==='imperial')return Math.round(c*9/5+32)+'°F';
+  return Math.round(c)+'°C';
+}
+
+var STATE={ws:null,_reconnect:0,tyres:null,units:'metric',optimalMin:80,optimalMax:100,_lastHtml:''};
+
+function setStatus(cls){
+  document.body.classList.remove('bridge-offline','waiting','live');
+  if(cls)document.body.classList.add(cls);
+}
+
+// LF / LR render outer on the LEFT side of the cell; RF / RR render outer
+// on the RIGHT. The data always arrives [inner, middle, outer]; we just
+// reverse the rendered order for left-side tyres so the visual matches the
+// car's geometry.
+var TYRE_LAYOUTS = {
+  lf: 'outer-first',  // outer | middle | inner
+  rf: 'inner-first',  // inner | middle | outer
+  lr: 'outer-first',
+  rr: 'inner-first',
+};
+
+function renderTyre(idEl,zones){
+  var orderInnerToOuter=Array.isArray(zones)?zones:[null,null,null];
+  var renderOrder=TYRE_LAYOUTS[idEl]==='outer-first'
+    ? [orderInnerToOuter[2],orderInnerToOuter[1],orderInnerToOuter[0]]
+    : [orderInnerToOuter[0],orderInnerToOuter[1],orderInnerToOuter[2]];
+  var html='';
+  for(var i=0;i<3;i++){
+    var t=renderOrder[i];
+    var cls=colorForTemp(t,STATE.optimalMin,STATE.optimalMax);
+    html+='<div class="zone t-'+cls+'">'+formatTemp(t,STATE.units)+'</div>';
+  }
+  return html;
+}
+
+function render(){
+  if(!STATE.tyres){
+    setStatus('waiting');
+    var html=renderTyre('lf',null)+renderTyre('rf',null)+renderTyre('lr',null)+renderTyre('rr',null);
+    if(html===STATE._lastHtml)return;
+    STATE._lastHtml=html;
+    document.getElementById('lf').innerHTML=renderTyre('lf',null);
+    document.getElementById('rf').innerHTML=renderTyre('rf',null);
+    document.getElementById('lr').innerHTML=renderTyre('lr',null);
+    document.getElementById('rr').innerHTML=renderTyre('rr',null);
+    return;
+  }
+  setStatus('live');
+  var lf=renderTyre('lf',STATE.tyres.lf);
+  var rf=renderTyre('rf',STATE.tyres.rf);
+  var lr=renderTyre('lr',STATE.tyres.lr);
+  var rr=renderTyre('rr',STATE.tyres.rr);
+  var combined=lf+rf+lr+rr;
+  if(combined===STATE._lastHtml)return;
+  STATE._lastHtml=combined;
+  document.getElementById('lf').innerHTML=lf;
+  document.getElementById('rf').innerHTML=rf;
+  document.getElementById('lr').innerHTML=lr;
+  document.getElementById('rr').innerHTML=rr;
+}
+
+function connect(){
+  setStatus('bridge-offline');
+  var ws;try{ws=new WebSocket('ws://127.0.0.1:8088');}catch(_){scheduleReconnect();return;}
+  STATE.ws=ws;
+  ws.onopen=function(){if(STATE.ws!==ws)return;setStatus(STATE.tyres?'live':'waiting');};
+  ws.onmessage=function(ev){
+    if(STATE.ws!==ws)return;
+    var o;try{o=JSON.parse(ev.data);}catch(_){return;}
+    if(!o||typeof o!=='object')return;
+    if(o.kind==='status'){
+      if(!o.iracing){setStatus('bridge-offline');}
+      else if(!STATE.tyres){setStatus('waiting');}
+      return;
+    }
+    if(o.kind==='tyres'){STATE.tyres=o;render();return;}
+  };
+  ws.onclose=function(){if(STATE.ws!==ws)return;STATE.ws=null;setStatus('bridge-offline');scheduleReconnect();};
+  ws.onerror=function(){try{ws.close();}catch(_){}};
+}
+function scheduleReconnect(){
+  if(STATE._reconnect)return;
+  STATE._reconnect=setTimeout(function(){STATE._reconnect=0;connect();},2000);
+}
+
+if(window.primusOverlay&&typeof window.primusOverlay.onEditMode==='function'){
+  window.primusOverlay.onEditMode(function(on){document.body.classList.toggle('edit',!!on);});
+}
+function applyConfig(cfg){
+  if(!cfg)return;
+  var root=document.documentElement.style;
+  if(typeof cfg.bg==='string'&&/^#[0-9a-fA-F]{6}$/.test(cfg.bg)){
+    root.setProperty('--bg-r',parseInt(cfg.bg.slice(1,3),16));
+    root.setProperty('--bg-g',parseInt(cfg.bg.slice(3,5),16));
+    root.setProperty('--bg-b',parseInt(cfg.bg.slice(5,7),16));
+  }
+  if(typeof cfg.opacity==='number'&&cfg.opacity>=0&&cfg.opacity<=1){
+    root.setProperty('--bg-opacity',cfg.opacity);
+  }
+  if(typeof cfg.hl==='string'&&/^#[0-9a-fA-F]{6}$/.test(cfg.hl)){
+    root.setProperty('--hl',cfg.hl);
+  }
+  var dirty=false;
+  if(typeof cfg.optimalMin==='number'&&cfg.optimalMin>=40&&cfg.optimalMin<=140){
+    STATE.optimalMin=cfg.optimalMin;dirty=true;
+  }
+  if(typeof cfg.optimalMax==='number'&&cfg.optimalMax>=40&&cfg.optimalMax<=140){
+    STATE.optimalMax=cfg.optimalMax;dirty=true;
+  }
+  if(dirty){STATE._lastHtml='';render();}
+}
+if(window.primusOverlay&&typeof window.primusOverlay.onConfig==='function'){
+  window.primusOverlay.onConfig(applyConfig);
+}
+if(window.primusOverlay&&typeof window.primusOverlay.getUnits==='function'){
+  window.primusOverlay.getUnits().then(function(u){STATE.units=u||'metric';STATE._lastHtml='';render();});
+  if(typeof window.primusOverlay.onUnitsChange==='function'){
+    window.primusOverlay.onUnitsChange(function(u){STATE.units=u||'metric';STATE._lastHtml='';render();});
+  }
+}
+document.getElementById('lockBtn').addEventListener('click',function(){
+  if(window.primusOverlay)window.primusOverlay.setEditMode(false);
+});
+document.getElementById('closeBtn').addEventListener('click',function(){
+  if(window.primusOverlay)window.primusOverlay.close();
+});
+window.addEventListener('beforeunload',function(){
+  if(STATE.ws){try{STATE.ws.close();}catch(_){}STATE.ws=null;}
+  if(STATE._reconnect){clearTimeout(STATE._reconnect);STATE._reconnect=0;}
+});
+render();
+connect();
+</script>
+</body>
+</html>
