@@ -10906,14 +10906,16 @@ var OVERLAYS_AVAILABLE = [
       { type:'toggle', key:'showSteering',  label:'Steering trace', def:false },
       { type:'color',  key:'steeringColor', label:'Steering color', def:'#66aaff', dependsOn:'showSteering' },
       { type:'toggle', key:'showClutch',    label:'Clutch trace',   def:false },
-      { type:'color',  key:'clutchColor',   label:'Clutch color',   def:'#ffaa00', dependsOn:'showClutch' }
+      { type:'color',  key:'clutchColor',   label:'Clutch color',   def:'#ffaa00', dependsOn:'showClutch' },
+      { type:'number', key:'lineWidth',     label:'Trace thickness (px)', min:1, max:10, def:2 }
     ]
   },
   { name: 'wind', title: 'Wind', subtitle: 'Live wind speed and direction relative to the car.',
     config: [
       { type:'opacity' },
-      { type:'color', key:'bg', label:'Background' },
-      { type:'color', key:'hl', label:'Arrow color' }
+      { type:'color',  key:'bg',        label:'Background' },
+      { type:'color',  key:'hl',        label:'Arrow color' },
+      { type:'number', key:'lineWidth', label:'Arrow thickness (px)', min:1, max:10, def:4 }
     ]
   },
   { name: 'relative', title: 'Relative', subtitle: 'Drivers 5 ahead + 5 behind on track, with gap, iRating, and pit status.',

@@ -245,7 +245,17 @@ function computeRelativeRows(cars,myCarIdx,lapTime,before,after){
   return enriched.slice(start,end);
 }
 
-var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null};
+var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,_dirty:false,_raf:0};
+function scheduleRender(){
+  STATE._dirty=true;
+  if(STATE._raf)return;
+  STATE._raf=requestAnimationFrame(function(){
+    STATE._raf=0;
+    if(!STATE._dirty)return;
+    STATE._dirty=false;
+    render();
+  });
+}
 function fmtClock(secs){
   if(typeof secs!=='number'||!Number.isFinite(secs))return '--:--';
   var s=((secs%86400)+86400)%86400;
@@ -370,8 +380,8 @@ function connect(){
       else if(!STATE.relative){setStatus('waiting');}
       return;
     }
-    if(o.kind==='roster'){STATE.roster=o;render();return;}
-    if(o.kind==='relative'){STATE.relative=o;render();return;}
+    if(o.kind==='roster'){STATE.roster=o;scheduleRender();return;}
+    if(o.kind==='relative'){STATE.relative=o;scheduleRender();return;}
     if(o.kind==='weather'){STATE.weather=o;renderTopBar();return;}
   };
   ws.onclose=function(){if(STATE.ws!==ws)return;STATE.ws=null;setStatus('bridge-offline');scheduleReconnect();};

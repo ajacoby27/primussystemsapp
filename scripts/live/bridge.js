@@ -386,7 +386,7 @@ function startTelemetry() {
       pushStatus();
       setTimeout(tryConnect, 1000);
     }
-  }, 1000 / 60);
+  }, 1000 / 30); // 30 Hz — was 60 Hz; halves WS traffic for Inputs/Wind without visible lag.
 }
 
 tryConnect();

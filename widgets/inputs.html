@@ -127,6 +127,7 @@ var STATE={
   thrColor:'#00cc66', brkColor:'#ff5566',
   strColor:'#66aaff', cltColor:'#ffaa00',
   showSteering:false, showClutch:false,
+  lineWidth:1.6,
 };
 function setStatus(cls){
   document.body.classList.remove('bridge-offline','waiting','live');
@@ -158,7 +159,7 @@ function scheduleReconnect(){
   STATE._reconnect=setTimeout(function(){STATE._reconnect=0;connect();},2000);
 }
 function drawTrace(ctx,buf,now,W,H,pad,plotH,color,valueFn,centered){
-  ctx.strokeStyle=color;ctx.lineWidth=1.6;ctx.beginPath();
+  ctx.strokeStyle=color;ctx.lineWidth=STATE.lineWidth||1.6;ctx.beginPath();
   var first=true;
   for(var i=0;i<buf.length;i++){
     var s=buf[i];
@@ -244,6 +245,10 @@ function applyConfig(cfg){
   }
   if(typeof cfg.showSteering==='boolean')STATE.showSteering=cfg.showSteering;
   if(typeof cfg.showClutch==='boolean')STATE.showClutch=cfg.showClutch;
+  if(typeof cfg.lineWidth==='number'&&cfg.lineWidth>0&&cfg.lineWidth<=10){
+    STATE.lineWidth=cfg.lineWidth;
+    STATE._dirty=true;
+  }
 }
 if(window.primusOverlay&&typeof window.primusOverlay.onConfig==='function'){
   window.primusOverlay.onConfig(applyConfig);

@@ -91,7 +91,7 @@
   .arrow {
     position: absolute;
     top: 50%; left: 50%;
-    width: 4px;
+    width: var(--arrow-w, 4px);
     height: 36px;
     background: var(--hl);
     border-radius: 2px;
@@ -102,12 +102,12 @@
   .arrow::before {
     content: '';
     position: absolute;
-    top: -6px;
+    top: calc(var(--arrow-head, 6px) * -1);
     left: 50%;
     transform: translateX(-50%);
-    border-left: 6px solid transparent;
-    border-right: 6px solid transparent;
-    border-bottom: 8px solid var(--hl);
+    border-left: var(--arrow-head, 6px) solid transparent;
+    border-right: var(--arrow-head, 6px) solid transparent;
+    border-bottom: calc(var(--arrow-head, 6px) * 1.3) solid var(--hl);
   }
   .readout {
     display: flex; align-items: baseline; gap: 4px;
@@ -243,6 +243,10 @@ function applyConfig(cfg){
   }
   if(typeof cfg.hl==='string'&&/^#[0-9a-fA-F]{6}$/.test(cfg.hl)){
     root.setProperty('--hl',cfg.hl);
+  }
+  if(typeof cfg.lineWidth==='number'&&cfg.lineWidth>0&&cfg.lineWidth<=10){
+    root.setProperty('--arrow-w',cfg.lineWidth+'px');
+    root.setProperty('--arrow-head',(cfg.lineWidth*1.5+2)+'px');
   }
 }
 if(window.primusOverlay&&typeof window.primusOverlay.onConfig==='function'){
