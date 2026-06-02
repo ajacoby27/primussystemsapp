@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Primus &mdash; Standings</title>
+<style>
+  :root {
+    --bg-r: 8; --bg-g: 12; --bg-b: 22; --bg-opacity: 0.62;
+    --hl: #A78BFA;
+  }
+  html, body {
+    margin: 0; padding: 0;
+    width: 100vw; height: 100vh;
+    overflow: hidden;
+    background: rgba(var(--bg-r), var(--bg-g), var(--bg-b), var(--bg-opacity));
+    color: #e8e8ee;
+    font-family: 'Barlow', 'Segoe UI', sans-serif;
+    border: 1px solid transparent;
+    box-sizing: border-box;
+    -webkit-app-region: no-drag;
+  }
+  body.edit { border-color: var(--hl); }
+  .drag-overlay {
+    position: absolute; inset: 0; z-index: 5;
+    display: none; cursor: move;
+  }
+  body.edit .drag-overlay {
+    display: block; -webkit-app-region: drag;
+  }
+  body:not(.edit) .chrome { display: none; }
+  .chrome {
+    position: absolute; top: 4px; right: 4px;
+    display: flex; gap: 4px; z-index: 11;
+  }
+  .chrome button {
+    -webkit-app-region: no-drag;
+    background: rgba(255, 255, 255, 0.08);
+    color: #e8e8ee;
+    border: 1px solid var(--hl);
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 10px;
+    padding: 2px 6px;
+    line-height: 1;
+  }
+  .chrome button:hover { background: rgba(255, 255, 255, 0.18); }
+  .top-bar {
+    position: absolute;
+    top: 4px; left: 6px; right: 32px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.65);
+    z-index: 3;
+  }
+  .top-bar .stat { display: inline-flex; gap: 4px; align-items: baseline; }
+  .top-bar .stat .lbl { color: rgba(255, 255, 255, 0.42); }
+  .top-bar .stat .val { color: rgba(255, 255, 255, 0.92); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .top-bar .stat.ir-up   .val { color: #6fdc6f; }
+  .top-bar .stat.ir-down .val { color: #ff5566; }
+  .grid {
+    position: absolute;
+    top: 26px; left: 0; right: 0; bottom: 4px;
+    overflow: hidden;
+  }
+  table.std {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  table.std td {
+    padding: 4px 4px;
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+  table.std tr.self td { background: color-mix(in srgb, var(--hl) 22%, transparent); }
+  table.std tr.self td.name { color: #fff; font-weight: 600; letter-spacing: 0.4px; }
+  table.std tr.separator td {
+    text-align: center;
+    color: rgba(255, 255, 255, 0.35);
+    font-size: 10px;
+    letter-spacing: 0.3em;
+    padding: 1px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  table.std td.cstripe { width: 4px; padding: 0; }
+  table.std td.pos {
+    text-align: right;
+    width: 30px;
+    color: rgba(255, 255, 255, 0.55);
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 11px;
+    padding-left: 8px;
+  }
+  table.std td.pos b { color: rgba(255, 255, 255, 0.85); font-weight: 600; }
+  table.std td.num {
+    text-align: right;
+    width: 36px;
+    color: rgba(255, 255, 255, 0.55);
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 12.5px;
+    padding-left: 4px;
+  }
+  table.std td.mfr { width: 36px; text-align: center; padding-right: 4px; }
+  .mfr-tag {
+    display: inline-block;
+    padding: 2px 5px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.85);
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 9.5px;
+    letter-spacing: 0.12em;
+    font-weight: 700;
+  }
+  table.std td.name {
+    max-width: 0; width: 100%;
+    overflow: hidden; text-overflow: ellipsis;
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 12px;
+    letter-spacing: 0.2px;
+    padding-left: 6px;
+  }
+  table.std td.ir { width: 56px; text-align: center; padding-right: 8px; }
+  table.std td.last {
+    text-align: right;
+    width: 64px;
+    color: rgba(255, 255, 255, 0.78);
+    font-family: 'Barlow', 'Segoe UI', sans-serif;
+    font-size: 12px;
+  }
+  table.std td.gap {
+    text-align: right;
+    width: 60px;
+    font-weight: 600;
+    font-size: 12.5px;
+    padding-right: 10px;
+    color: rgba(255, 255, 255, 0.85);
+  }
+  .ir-pill {
+    display: inline-block;
+    min-width: 38px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-family: 'Barlow', 'Segoe UI', sans-serif;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    color: #0e0e14;
+    text-align: center;
+  }
+  .ir-pill.empty { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.45); }
+  .pit-tag {
+    display: inline-block;
+    background: #e08746;
+    color: #0e0e14;
+    border-radius: 3px;
+    font-family: 'Barlow', 'Segoe UI', sans-serif;
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 5px;
+    margin-left: 6px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    vertical-align: middle;
+  }
+  .status {
+    position: absolute; bottom: 4px; left: 6px;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 1px 6px;
+    border-radius: 8px;
+    color: #ccc;
+    background: rgba(85, 85, 85, 0.55);
+    z-index: 8;
+    display: none;
+  }
+  body.bridge-offline .status,
+  body.waiting .status,
+  body.empty .status { display: inline-block; }
+  body.bridge-offline .status::before { content: 'Bridge offline'; }
+  body.waiting .status::before { content: 'Waiting for iRacing'; }
+  body.empty .status::before { content: 'Waiting for grid\2026'; }
+</style>
+</head>
+<body class="bridge-offline">
+  <div class="drag-overlay"></div>
+  <div class="chrome">
+    <button id="lockBtn" title="Lock overlay (Ctrl+Shift+O)">&#128274;</button>
+    <button id="closeBtn" title="Close overlay">&times;</button>
+  </div>
+  <div class="top-bar">
+    <div class="stat"><span class="lbl">Track</span><span class="val" id="topTrack">&mdash;</span></div>
+    <div class="stat"><span class="lbl">Sim</span><span class="val" id="topSim">&mdash;</span></div>
+    <div class="stat"><span class="lbl">Live</span><span class="val" id="topLive">&mdash;</span></div>
+    <div class="stat"><span class="lbl">SoF</span><span class="val" id="topSof">&mdash;</span></div>
+    <div class="stat" id="topIrWrap"><span class="lbl">iR</span><span class="val" id="topIr">&mdash;</span></div>
+  </div>
+  <div class="grid"><table class="std" id="stdTable"></table></div>
+  <div class="status"></div>
+<script>
+// Inline copy of scripts/desktop/standings-core.js — single-file widget,
+// no module loader. Keep these in sync.
+function pickStandingsRows(cars,myCarIdx,leaderCount,neighborCount){
+  if(leaderCount==null)leaderCount=3;
+  if(neighborCount==null)neighborCount=3;
+  var valid=cars.filter(function(c){return typeof c.pos==='number'&&c.pos>0;});
+  if(!valid.length)return [];
+  valid.sort(function(a,b){return a.pos-b.pos;});
+  var me=null;
+  for(var i=0;i<valid.length;i++)if(valid[i].idx===myCarIdx){me=valid[i];break;}
+  if(!me){
+    return valid.slice(0,leaderCount).map(function(c){
+      return {idx:c.idx,pos:c.pos,where:'leader',gapToLeader:c.f2Time||0,lastLap:c.lastLap||0,separator:false};
+    });
+  }
+  var picked={};
+  for(var k=0;k<Math.min(leaderCount,valid.length);k++)picked[valid[k].idx]=valid[k];
+  var myIndex=valid.indexOf(me);
+  var aheadStart=Math.max(0,myIndex-neighborCount);
+  for(var j=aheadStart;j<=myIndex;j++)picked[valid[j].idx]=valid[j];
+  var behindEnd=Math.min(valid.length,myIndex+neighborCount+1);
+  for(var jj=myIndex+1;jj<behindEnd;jj++)picked[valid[jj].idx]=valid[jj];
+  var rows=Object.values(picked).sort(function(a,b){return a.pos-b.pos;});
+  var prev=null;
+  return rows.map(function(c){
+    var where;
+    if(c.idx===myCarIdx)where='self';
+    else if(c.pos<=leaderCount)where='leader';
+    else where='context';
+    var sep=prev!==null&&c.pos!==prev+1;
+    prev=c.pos;
+    return {idx:c.idx,pos:c.pos,where:where,gapToLeader:c.f2Time||0,lastLap:c.lastLap||0,separator:sep};
+  });
+}
+function predictIRatingChange(myIR,opps,myPos,numCars){
+  if(typeof myIR!=='number'||myIR<100)return {delta:null,expected:null};
+  var v=(opps||[]).filter(function(r){return typeof r==='number'&&r>=100;});
+  if(!v.length)return {delta:0,expected:0};
+  var exp=0.5;
+  for(var i=0;i<v.length;i++)exp+=1/(1+Math.pow(10,(v[i]-myIR)/1600));
+  var actual=numCars-myPos;
+  var K=200/Math.max(1,numCars);
+  return {delta:Math.round(K*(actual-exp)),expected:exp};
+}
+function strengthOfField(iRs){
+  var v=(iRs||[]).filter(function(r){return typeof r==='number'&&r>=100;});
+  if(!v.length)return null;
+  var SCALE=1600/Math.LN2;
+  var s=0;for(var i=0;i<v.length;i++)s+=Math.pow(2,-v[i]/1600);
+  return Math.round(SCALE*Math.log(v.length/s));
+}
+
+var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,leaderCount:3,neighborCount:3};
+
+function fmtClock(secs){
+  if(typeof secs!=='number'||!Number.isFinite(secs))return '--:--';
+  var s=((secs%86400)+86400)%86400;
+  var h=Math.floor(s/3600)%24,m=Math.floor((s%3600)/60);
+  return (h<10?'0':'')+h+':'+(m<10?'0':'')+m;
+}
+function fmtTemp(c){
+  if(typeof c!=='number'||!Number.isFinite(c))return '--';
+  return Math.round(c)+'°C';
+}
+function realClock(){
+  var d=new Date();
+  return (d.getHours()<10?'0':'')+d.getHours()+':'+(d.getMinutes()<10?'0':'')+d.getMinutes();
+}
+function fmtSof(n){
+  if(n==null)return '—';
+  if(n>=1000)return (n/1000).toFixed(1)+'k';
+  return String(n);
+}
+function fmtIR(ir){
+  if(!ir||ir<100)return '';
+  if(ir>=1000)return (ir/1000).toFixed(1)+'k';
+  return String(ir);
+}
+function fmtLap(sec){
+  if(!sec||sec<=0)return '—';
+  var m=Math.floor(sec/60),s=sec-m*60;
+  var ss=s.toFixed(3);
+  if(s<10)ss='0'+ss;
+  return m+':'+ss;
+}
+function fmtGap(g){
+  if(g==null||g===0)return '—';
+  if(g>=0)return '+'+g.toFixed(3);
+  return g.toFixed(3);
+}
+function esc(s){
+  return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function truncate(s,n){if(!s)return '';return s.length>n?s.slice(0,n-1)+'…':s;}
+function fmtNameWithInitial(name){
+  if(!name||typeof name!=='string')return name||'';
+  var parts=name.trim().split(/\s+/);
+  if(parts.length<2)return name;
+  return parts[0].charAt(0).toUpperCase()+'. '+parts.slice(1).join(' ');
+}
+function pillTextColor(bgHex){
+  if(typeof bgHex!=='string'||!bgHex.startsWith('#')||bgHex.length<7)return '#0e0e14';
+  var r=parseInt(bgHex.slice(1,3),16),g=parseInt(bgHex.slice(3,5),16),b=parseInt(bgHex.slice(5,7),16);
+  var luma=0.299*r+0.587*g+0.114*b;
+  return luma>140?'#0e0e14':'#fff';
+}
+
+function setStatus(cls){
+  document.body.classList.remove('bridge-offline','waiting','empty','live');
+  if(cls)document.body.classList.add(cls);
+}
+
+function renderTopBar(){
+  var w=STATE.weather||{};
+  var trk=document.getElementById('topTrack');if(trk)trk.textContent=fmtTemp(w.trackTemp);
+  var sim=document.getElementById('topSim');if(sim)sim.textContent=fmtClock(w.simTime);
+  var live=document.getElementById('topLive');if(live)live.textContent=realClock();
+}
+setInterval(renderTopBar,1000);
+
+function renderTopIRStats(){
+  var roster=STATE.roster,relative=STATE.relative;
+  var sofEl=document.getElementById('topSof');
+  var irEl=document.getElementById('topIr');
+  var irWrap=document.getElementById('topIrWrap');
+  if(irWrap){irWrap.classList.remove('ir-up','ir-down');}
+  if(!roster||!relative){
+    if(sofEl)sofEl.textContent='—';
+    if(irEl)irEl.textContent='—';
+    return;
+  }
+  var iRs=(roster.drivers||[]).map(function(d){return d.iRating;});
+  var sof=strengthOfField(iRs);
+  if(sofEl)sofEl.textContent=fmtSof(sof);
+  var me=null;
+  for(var i=0;i<(relative.cars||[]).length;i++)if(relative.cars[i].idx===roster.myCarIdx){me=relative.cars[i];break;}
+  var meDrv=null;
+  for(var j=0;j<(roster.drivers||[]).length;j++)if(roster.drivers[j].idx===roster.myCarIdx){meDrv=roster.drivers[j];break;}
+  if(!me||!meDrv||!meDrv.iRating){if(irEl)irEl.textContent='—';return;}
+  var opps=[];
+  for(var k=0;k<(roster.drivers||[]).length;k++){
+    if(roster.drivers[k].idx!==roster.myCarIdx&&roster.drivers[k].iRating)opps.push(roster.drivers[k].iRating);
+  }
+  var p=predictIRatingChange(meDrv.iRating,opps,me.pos||(opps.length+1),(relative.cars||[]).length);
+  if(p.delta==null){if(irEl)irEl.textContent='—';return;}
+  if(irEl)irEl.textContent=(p.delta>=0?'+':'')+p.delta;
+  if(irWrap){
+    if(p.delta>0)irWrap.classList.add('ir-up');
+    else if(p.delta<0)irWrap.classList.add('ir-down');
+  }
+}
+
+function render(){
+  var tbl=document.getElementById('stdTable');
+  if(!tbl)return;
+  var roster=STATE.roster,relative=STATE.relative;
+  if(!relative){tbl.innerHTML='';setStatus('empty');return;}
+  var rows=pickStandingsRows(relative.cars||[],roster?roster.myCarIdx:-1,STATE.leaderCount,STATE.neighborCount);
+  if(!rows.length){tbl.innerHTML='';setStatus('empty');return;}
+  setStatus('live');
+  var carsByIdx={};for(var i=0;i<(relative.cars||[]).length;i++)carsByIdx[relative.cars[i].idx]=relative.cars[i];
+  var driversByIdx={};if(roster&&roster.drivers)for(var j=0;j<roster.drivers.length;j++)driversByIdx[roster.drivers[j].idx]=roster.drivers[j];
+  var html='<tbody>';
+  for(var k=0;k<rows.length;k++){
+    var r=rows[k];
+    if(r.separator){
+      html+='<tr class="separator"><td colspan="8">&hellip;</td></tr>';
+    }
+    var car=carsByIdx[r.idx]||{};
+    var drv=driversByIdx[r.idx]||{};
+    var classColor=drv.classColor||'#555';
+    var pitTag=car.inPit?'<span class="pit-tag">Pit</span>':'';
+    var nameStr=esc(truncate(fmtNameWithInitial(drv.name||('CarIdx '+r.idx)),16));
+    var numStr=drv.number?'#'+esc(drv.number):'';
+    var posStr=r.pos?'<b>'+r.pos+'</b>':'';
+    var mfrStr=drv.mfr?'<span class="mfr-tag">'+esc(drv.mfr)+'</span>':'';
+    var irRaw=drv.iRating||0;
+    var irText=fmtIR(irRaw);
+    var licBg=drv.licColor||'';
+    var irPill;
+    if(irText&&licBg){
+      irPill='<span class="ir-pill" style="background:'+esc(licBg)+';color:'+pillTextColor(licBg)+';">'+esc(irText)+'</span>';
+    } else if(irText){
+      irPill='<span class="ir-pill empty">'+esc(irText)+'</span>';
+    } else {
+      irPill='<span class="ir-pill empty">&mdash;</span>';
+    }
+    var lastStr=fmtLap(r.lastLap);
+    var gapStr=r.where==='leader'&&r.pos===1?'—':fmtGap(r.gapToLeader);
+    html+='<tr class="'+(r.where==='self'?'self':'')+'">';
+    html+=  '<td class="cstripe" style="background:'+esc(classColor)+';"></td>';
+    html+=  '<td class="pos">'+posStr+'</td>';
+    html+=  '<td class="num">'+numStr+'</td>';
+    html+=  '<td class="mfr">'+mfrStr+'</td>';
+    html+=  '<td class="name">'+nameStr+pitTag+'</td>';
+    html+=  '<td class="ir">'+irPill+'</td>';
+    html+=  '<td class="last">'+lastStr+'</td>';
+    html+=  '<td class="gap">'+gapStr+'</td>';
+    html+='</tr>';
+  }
+  html+='</tbody>';
+  tbl.innerHTML=html;
+  renderTopIRStats();
+}
+
+function connect(){
+  setStatus('bridge-offline');
+  var ws;try{ws=new WebSocket('ws://127.0.0.1:8088');}catch(_){scheduleReconnect();return;}
+  STATE.ws=ws;
+  ws.onopen=function(){if(STATE.ws!==ws)return;setStatus(STATE.relative?'live':'waiting');};
+  ws.onmessage=function(ev){
+    if(STATE.ws!==ws)return;
+    var o;try{o=JSON.parse(ev.data);}catch(_){return;}
+    if(!o||typeof o!=='object')return;
+    if(o.kind==='status'){
+      if(!o.iracing){setStatus('bridge-offline');}
+      else if(!STATE.relative){setStatus('waiting');}
+      return;
+    }
+    if(o.kind==='roster'){STATE.roster=o;render();return;}
+    if(o.kind==='relative'){STATE.relative=o;render();return;}
+    if(o.kind==='weather'){STATE.weather=o;renderTopBar();return;}
+  };
+  ws.onclose=function(){if(STATE.ws!==ws)return;STATE.ws=null;setStatus('bridge-offline');scheduleReconnect();};
+  ws.onerror=function(){try{ws.close();}catch(_){}};
+}
+function scheduleReconnect(){
+  if(STATE._reconnect)return;
+  STATE._reconnect=setTimeout(function(){STATE._reconnect=0;connect();},2000);
+}
+
+if(window.primusOverlay&&typeof window.primusOverlay.onEditMode==='function'){
+  window.primusOverlay.onEditMode(function(on){document.body.classList.toggle('edit',!!on);});
+}
+function applyConfig(cfg){
+  if(!cfg)return;
+  var root=document.documentElement.style;
+  if(typeof cfg.bg==='string'&&/^#[0-9a-fA-F]{6}$/.test(cfg.bg)){
+    root.setProperty('--bg-r',parseInt(cfg.bg.slice(1,3),16));
+    root.setProperty('--bg-g',parseInt(cfg.bg.slice(3,5),16));
+    root.setProperty('--bg-b',parseInt(cfg.bg.slice(5,7),16));
+  }
+  if(typeof cfg.opacity==='number'&&cfg.opacity>=0&&cfg.opacity<=1){
+    root.setProperty('--bg-opacity',cfg.opacity);
+  }
+  if(typeof cfg.hl==='string'&&/^#[0-9a-fA-F]{6}$/.test(cfg.hl)){
+    root.setProperty('--hl',cfg.hl);
+  }
+  if(typeof cfg.leaderCount==='number'&&cfg.leaderCount>=0&&cfg.leaderCount<=10){
+    STATE.leaderCount=Math.round(cfg.leaderCount);
+    render();
+  }
+  if(typeof cfg.neighborCount==='number'&&cfg.neighborCount>=0&&cfg.neighborCount<=10){
+    STATE.neighborCount=Math.round(cfg.neighborCount);
+    render();
+  }
+}
+if(window.primusOverlay&&typeof window.primusOverlay.onConfig==='function'){
+  window.primusOverlay.onConfig(applyConfig);
+}
+document.getElementById('lockBtn').addEventListener('click',function(){
+  if(window.primusOverlay)window.primusOverlay.setEditMode(false);
+});
+document.getElementById('closeBtn').addEventListener('click',function(){
+  if(window.primusOverlay)window.primusOverlay.close();
+});
+window.addEventListener('beforeunload',function(){
+  if(STATE.ws){try{STATE.ws.close();}catch(_){}STATE.ws=null;}
+  if(STATE._reconnect){clearTimeout(STATE._reconnect);STATE._reconnect=0;}
+});
+connect();
+</script>
+</body>
+</html>
