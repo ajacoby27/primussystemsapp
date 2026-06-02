@@ -10931,6 +10931,14 @@ var OVERLAYS_AVAILABLE = [
       { type:'number', key:'leaderCount',   label:'Leaders shown',          min:0, max:10, def:3 },
       { type:'number', key:'neighborCount', label:'Ahead/behind each side', min:0, max:10, def:3 }
     ]
+  },
+  { name: 'fuel', title: 'Fuel', subtitle: 'Current fuel, per-lap avg, laps left, refuel-to-finish + a manual target.',
+    config: [
+      { type:'opacity' },
+      { type:'color',  key:'bg',     label:'Background' },
+      { type:'color',  key:'hl',     label:'Highlight color' },
+      { type:'number', key:'target', label:'Fuel target (L)', min:0, max:200, def:0 }
+    ]
   }
 ];
 function renderOverlayList(){
