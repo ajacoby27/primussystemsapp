@@ -122,7 +122,7 @@ function liveXForTime(t,now,windowMs,widthPx,padPx){
 }
 
 var STATE={
-  ws:null, buffer:[], _raf:0, _reconnect:0,
+  ws:null, buffer:[], _raf:0, _reconnect:0, _dirty:true,
   // Visual config (overridden by main via overlay:config).
   thrColor:'#00cc66', brkColor:'#ff5566',
   strColor:'#66aaff', cltColor:'#ffaa00',
@@ -147,6 +147,7 @@ function connect(){
     }
     if(!liveValidateFrame(o))return;
     STATE.buffer=livePushSample(STATE.buffer,o,10000,Date.now());
+    STATE._dirty=true;
     setStatus('live');
   };
   ws.onclose=function(){if(STATE.ws!==ws)return;STATE.ws=null;setStatus('bridge-offline');scheduleReconnect();};
@@ -180,6 +181,12 @@ function drawTrace(ctx,buf,now,W,H,pad,plotH,color,valueFn,centered){
 }
 function draw(){
   STATE._raf=requestAnimationFrame(draw);
+  // Skip the redraw when no new sample arrived since last frame. The
+  // trace's X axis is wall-time, so it still scrolls visibly because new
+  // frames arrive at 60 Hz from the bridge — we just stop wasting GPU
+  // cycles when the user is paused / between frames on a 240 Hz monitor.
+  if(!STATE._dirty)return;
+  STATE._dirty=false;
   var cv=document.getElementById('c');if(!cv)return;
   var dpr=window.devicePixelRatio||1;
   var W=cv.clientWidth,H=cv.clientHeight;

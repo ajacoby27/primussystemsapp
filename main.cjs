@@ -205,7 +205,13 @@ function createMainWindow() {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    // Closing the main Primus window quits the whole app — otherwise the
+    // overlays would keep running with no UI to control them. Skip if a
+    // shutdown is already in progress (gracefulQuit was triggered).
+    if (!isQuitting) gracefulQuit();
+  });
   // Re-emit current statuses when the renderer (re)loads, so the status
   // bar reflects reality after F5 / DevTools reload.
   mainWindow.webContents.on('did-finish-load', () => {

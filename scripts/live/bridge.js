@@ -8,7 +8,7 @@
 //   telemetry frame: { t: ms, thr: 0-1, brk: 0-1, clt: 0-1, str: rad, onTrack: true, yaw: rad }
 //   weather frame:   { kind: 'weather',  windSpeed: m/s, windDir: rad, trackTemp: C, airTemp: C, simTime: sec } — every ~500 ms
 //   roster frame:    { kind: 'roster',   myCarIdx, estLapTime, drivers: [...] } — on connect / new clients
-//   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime}] } — every 100 ms
+//   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime}] } — every 33 ms (30 Hz)
 import { WebSocketServer } from 'ws';
 import { IRSDK, VARS, SESSION_DATA_KEYS } from '@emiliosp/node-iracing-sdk';
 
@@ -144,6 +144,10 @@ function pushRelative() {
   // grid…" forever.
   if (!lastRoster) pushRoster();
   try {
+    // Force a fresh read of shared memory before sampling. The telemetry
+    // interval also refreshes at 60 Hz, but if it's ever blocked or
+    // behind we'd serve stale data — explicit refresh guarantees freshness.
+    if (typeof ir.refreshSharedMemory === 'function') ir.refreshSharedMemory();
     const lapDistPct = ir.get(VARS.CAR_IDX_LAP_DIST_PCT) || [];
     const lap        = ir.get(VARS.CAR_IDX_LAP) || [];
     const inPit      = ir.get(VARS.CAR_IDX_ON_PIT_ROAD) || [];
@@ -206,7 +210,9 @@ async function tryConnect() {
     weatherInterval = setInterval(pushWeather, 500);
     pushRoster();
     pushRelative();
-    relativeInterval = setInterval(pushRelative, 100);
+    // 30 Hz keeps the Relative gaps responsive without significantly more
+    // bandwidth on localhost. Same data shape as before.
+    relativeInterval = setInterval(pushRelative, 33);
     startTelemetry();
   } catch {
     // iRacing not running yet — try again in 1 s
