@@ -290,6 +290,7 @@ ipcMain.handle('primus:deleteLap', async (_event, filename) => {
 const overlays = {};        // name -> BrowserWindow
 let overlayEditMode = false;
 let iracingActive = false;  // last known iRacing presence from the bridge
+let onTrackActive = false;  // last known on-track (driving) state from the bridge
 let bridgeWs = null;
 let bridgeReconnectTimer = null;
 
@@ -462,15 +463,35 @@ function openAllEnabledOverlays() {
 
 function pushIracingState() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  mainWindow.webContents.send('primus:iracingState', { iracing: iracingActive });
+  mainWindow.webContents.send('primus:iracingState', {
+    iracing: iracingActive,
+    onTrack: onTrackActive,
+  });
+}
+
+function updateOverlayVisibility() {
+  // Overlays follow the player's "in the cockpit, driving" state — they
+  // appear when iRacing is running AND the car is on track, and they
+  // disappear when the user Escapes back to the iRacing menu/garage.
+  const shouldShow = iracingActive && onTrackActive;
+  if (shouldShow) openAllEnabledOverlays();
+  else closeAllOverlays();
 }
 
 function setIracingActive(on) {
   if (iracingActive === !!on) return;
   iracingActive = !!on;
+  // Losing iRacing also means we are no longer on track.
+  if (!iracingActive && onTrackActive) onTrackActive = false;
   pushIracingState();
-  if (iracingActive) openAllEnabledOverlays();
-  else closeAllOverlays();
+  updateOverlayVisibility();
+}
+
+function setOnTrackActive(on) {
+  if (onTrackActive === !!on) return;
+  onTrackActive = !!on;
+  pushIracingState();
+  updateOverlayVisibility();
 }
 
 function connectToBridge() {
@@ -482,8 +503,15 @@ function connectToBridge() {
   ws.on('message', (data) => {
     let o;
     try { o = JSON.parse(String(data)); } catch (_) { return; }
-    if (o && o.kind === 'status') setIracingActive(!!o.iracing);
-    else if (o && typeof o.onTrack === 'boolean') setIracingActive(true);
+    if (o && o.kind === 'status') {
+      setIracingActive(!!o.iracing);
+      if (o.iracing) setOnTrackActive(!!o.onTrack);
+      else            setOnTrackActive(false);
+    } else if (o && typeof o.t === 'number' && typeof o.onTrack === 'boolean') {
+      // Telemetry frame — only sent while on track; treat as a heartbeat.
+      if (!iracingActive)  setIracingActive(true);
+      if (!onTrackActive)  setOnTrackActive(true);
+    }
   });
   ws.on('close', () => {
     if (bridgeWs !== ws) return;
