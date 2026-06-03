@@ -556,7 +556,7 @@ function connectToBridge() {
   bridgeWs = ws;
   ws.on('message', (data) => {
     // Cheap text-level filter before paying for JSON.parse — the bridge sends
-    // ~30 Hz of `relative`/`tyres`/`weather`/`fuel` frames that this process
+    // ~10 Hz of `relative`/`radar`/`weather`/`fuel` frames that this process
     // doesn't care about. Parsing each one for a one-byte kind check wastes
     // ~10k allocations/s in the main process.
     const str = String(data);
@@ -568,7 +568,7 @@ function connectToBridge() {
       if (!onTrackActive)  setOnTrackActive(true);
       return;
     }
-    if (!isStatus) return;  // ignore relative/fuel/tyres/weather frames
+    if (!isStatus) return;  // ignore relative/fuel/radar/weather frames
     let o;
     try { o = JSON.parse(str); } catch (_) { return; }
     setIracingActive(!!o.iracing);

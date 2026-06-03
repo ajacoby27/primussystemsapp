@@ -40,12 +40,6 @@ test('DEFAULTS contains the Fuel widget at 260x220', () => {
   assert.strictEqual(DEFAULTS.fuel.h, 220);
 });
 
-test('DEFAULTS contains the Tyres widget at 260x260', () => {
-  assert.ok(DEFAULTS.tyres);
-  assert.strictEqual(DEFAULTS.tyres.w, 260);
-  assert.strictEqual(DEFAULTS.tyres.h, 260);
-});
-
 test('DEFAULTS contains the Radar widget at 220x220', () => {
   assert.ok(DEFAULTS.radar);
   assert.strictEqual(DEFAULTS.radar.w, 220);

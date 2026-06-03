@@ -10,7 +10,6 @@
 //   roster frame:    { kind: 'roster',   myCarIdx, estLapTime, drivers: [...] } — on connect / new clients
 //   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime,f2Time,lastLap}] } — every 100 ms (10 Hz)
 //   fuel frame:      { kind: 'fuel', current, avgPerLap, lapsThisStint, sessionType, lapsRemainInSession, lapsLeftAtPace, refuelToFinish } — every 1000 ms
-//   tyres frame:     { kind: 'tyres', lf:[i,m,o], rf:[i,m,o], lr:[i,m,o], rr:[i,m,o] } — every 500 ms; °C
 //   radar frame:     { kind: 'radar', cars:[{idx,distPct,distM}], leftRight, trackLengthM } — every 200 ms
 import { WebSocketServer } from 'ws';
 import { IRSDK, VARS, SESSION_DATA_KEYS } from '@emiliosp/node-iracing-sdk';
@@ -44,11 +43,9 @@ let lastWeather = null;   // { windSpeed, windDir } — cached so reconnecting c
 let lastRoster = null;    // { kind:'roster', myCarIdx, estLapTime, drivers }
 let lastRelative = null;  // { kind:'relative', cars }
 let lastFuel = null;      // { kind:'fuel', current, avgPerLap, ... }
-let lastTyres = null;     // { kind:'tyres', lf, rf, lr, rr } — every 200 ms
 let lastRadar = null;     // { kind:'radar', cars, leftRight, trackLengthM } — every 100 ms
 let relativeInterval = null;
 let fuelInterval = null;
-let tyresInterval = null;
 let radarInterval = null;
 
 // Stint accounting state — see fuel-core.pushLapDelta.
@@ -334,47 +331,6 @@ function pushFuel() {
   } catch (_) { /* ignore; telemetry loop will surface disconnects */ }
 }
 
-function tempOrNull(arr) {
-  if (!arr || typeof arr[0] !== 'number' || !Number.isFinite(arr[0])) return null;
-  return arr[0];
-}
-
-function pushTyres() {
-  if (!ir) return;
-  if (!onTrack) return;  // skip when player is in menus/garage (same reasoning as pushRelative)
-  if (!hasWidgetClients()) return;
-  try {
-    // iRacing's L_FTEMP_CL/CM/CR are labelled by their position on the car's
-    // reference frame: CL = closer to the LEFT side of the car, CR = closer
-    // to the RIGHT side. The widget consumes [inner, middle, outer] per tyre,
-    // so for left-side tyres CR is the inner (toward car centre) and for
-    // right-side tyres CL is the inner. This per-side flip happens here so
-    // the widget can render all four tyres with a consistent shape.
-    const lfCL = tempOrNull(ir.get(VARS.L_FTEMP_CL));
-    const lfCM = tempOrNull(ir.get(VARS.L_FTEMP_CM));
-    const lfCR = tempOrNull(ir.get(VARS.L_FTEMP_CR));
-    const rfCL = tempOrNull(ir.get(VARS.R_FTEMP_CL));
-    const rfCM = tempOrNull(ir.get(VARS.R_FTEMP_CM));
-    const rfCR = tempOrNull(ir.get(VARS.R_FTEMP_CR));
-    const lrCL = tempOrNull(ir.get(VARS.L_RTEMP_CL));
-    const lrCM = tempOrNull(ir.get(VARS.L_RTEMP_CM));
-    const lrCR = tempOrNull(ir.get(VARS.L_RTEMP_CR));
-    const rrCL = tempOrNull(ir.get(VARS.R_RTEMP_CL));
-    const rrCM = tempOrNull(ir.get(VARS.R_RTEMP_CM));
-    const rrCR = tempOrNull(ir.get(VARS.R_RTEMP_CR));
-    const frame = {
-      kind: 'tyres',
-      // [inner, middle, outer]
-      lf: [lfCR, lfCM, lfCL],   // left-front: CR=inner, CL=outer
-      rf: [rfCL, rfCM, rfCR],   // right-front: CL=inner, CR=outer
-      lr: [lrCR, lrCM, lrCL],   // left-rear: CR=inner, CL=outer
-      rr: [rrCL, rrCM, rrCR],   // right-rear: CL=inner, CR=outer
-    };
-    lastTyres = frame;
-    broadcast(frame);
-  } catch (_) { /* ignore — telemetry loop surfaces disconnects */ }
-}
-
 function getCachedTrackLengthM() {
   // WeekendInfo.TrackLength is a string like "4.16 km". Parse once and
   // cache by SessionNum (same trick as getCachedSessionType). Returns
@@ -440,7 +396,6 @@ wss.on('connection', (ws, req) => {
   if (lastRoster)   ws.send(JSON.stringify(lastRoster));
   if (lastRelative) ws.send(JSON.stringify(lastRelative));
   if (lastFuel)     ws.send(JSON.stringify(lastFuel));
-  if (lastTyres)    ws.send(JSON.stringify(lastTyres));
   if (lastRadar)    ws.send(JSON.stringify(lastRadar));
   ws.on('close', () => {
     clients.delete(ws);
@@ -485,10 +440,6 @@ async function tryConnect() {
     // Fuel changes one delta per lap — 1 Hz is plenty for the readout to
     // stay current and saves another timer wake.
     fuelInterval = setInterval(pushFuel, 1000);
-    pushTyres();
-    // Tyre temps change on the order of seconds; 2 Hz is the slowest
-    // rate that still feels live for the color-band transitions.
-    tyresInterval = setInterval(pushTyres, 500);
     pushRadar();
     // Radar at 5 Hz keeps the side-bar / proximity-block updates feeling
     // real-time without the 10 Hz of CarLeftRight + 12-channel reads.
@@ -550,13 +501,11 @@ function startTelemetry() {
       if (weatherInterval)  { clearInterval(weatherInterval);  weatherInterval  = null; }
       if (relativeInterval) { clearInterval(relativeInterval); relativeInterval = null; }
       if (fuelInterval)     { clearInterval(fuelInterval);     fuelInterval     = null; }
-      if (tyresInterval)    { clearInterval(tyresInterval);    tyresInterval    = null; }
       if (radarInterval)    { clearInterval(radarInterval);    radarInterval    = null; }
       lastWeather = null;
       lastRoster = null;
       lastRelative = null;
       lastFuel = null;
-      lastTyres = null;
       lastRadar = null;
       cachedSessionNum = -1;
       cachedSessionType = null;
