@@ -1,6 +1,6 @@
 // scripts/live/bridge.js
 // Reads live iRacing telemetry via @emiliosp/node-iracing-sdk and broadcasts
-// { t, thr, brk, onTrack } frames on ws://127.0.0.1:8088 at ~60 Hz.
+// { t, thr, brk, onTrack } frames on ws://127.0.0.1:8088 at ~20 Hz.
 // Run with:  node scripts/live/bridge.js   (or  npm run live)
 //
 // Wire format:
@@ -8,10 +8,10 @@
 //   telemetry frame: { t: ms, thr: 0-1, brk: 0-1, clt: 0-1, str: rad, onTrack: true, yaw: rad }
 //   weather frame:   { kind: 'weather',  windSpeed: m/s, windDir: rad, trackTemp: C, airTemp: C, simTime: sec } — every ~500 ms
 //   roster frame:    { kind: 'roster',   myCarIdx, estLapTime, drivers: [...] } — on connect / new clients
-//   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime,f2Time,lastLap}] } — every 33 ms (30 Hz)
-//   fuel frame:      { kind: 'fuel', current, avgPerLap, lapsThisStint, sessionType, lapsRemainInSession, lapsLeftAtPace, refuelToFinish } — every 500 ms
-//   tyres frame:     { kind: 'tyres', lf:[i,m,o], rf:[i,m,o], lr:[i,m,o], rr:[i,m,o] } — every 200 ms; °C
-//   radar frame:     { kind: 'radar', cars:[{idx,distPct,distM}], leftRight, trackLengthM } — every 100 ms
+//   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime,f2Time,lastLap}] } — every 100 ms (10 Hz)
+//   fuel frame:      { kind: 'fuel', current, avgPerLap, lapsThisStint, sessionType, lapsRemainInSession, lapsLeftAtPace, refuelToFinish } — every 1000 ms
+//   tyres frame:     { kind: 'tyres', lf:[i,m,o], rf:[i,m,o], lr:[i,m,o], rr:[i,m,o] } — every 500 ms; °C
+//   radar frame:     { kind: 'radar', cars:[{idx,distPct,distM}], leftRight, trackLengthM } — every 200 ms
 import { WebSocketServer } from 'ws';
 import { IRSDK, VARS, SESSION_DATA_KEYS } from '@emiliosp/node-iracing-sdk';
 import { normalizeClassName, resolveClassColor } from '../desktop/class-names.js';
@@ -475,15 +475,24 @@ async function tryConnect() {
     weatherInterval = setInterval(pushWeather, 500);
     pushRoster();
     pushRelative();
-    // 30 Hz keeps the Relative gaps responsive without significantly more
-    // bandwidth on localhost. Same data shape as before.
-    relativeInterval = setInterval(pushRelative, 33);
+    // Rate-tuned for iRacing FPS: each push wakes the bridge, reads SDK
+    // shared memory, JSON-stringifies, and broadcasts. The Standings and
+    // Relative widgets already throttle their renders to 5 Hz, so 30 Hz
+    // bridge sends were wasted work. 10 Hz keeps gaps visibly fresh while
+    // saving ~67 % of bridge CPU on this path.
+    relativeInterval = setInterval(pushRelative, 100);
     pushFuel();
-    fuelInterval = setInterval(pushFuel, 500);
+    // Fuel changes one delta per lap — 1 Hz is plenty for the readout to
+    // stay current and saves another timer wake.
+    fuelInterval = setInterval(pushFuel, 1000);
     pushTyres();
-    tyresInterval = setInterval(pushTyres, 200);
+    // Tyre temps change on the order of seconds; 2 Hz is the slowest
+    // rate that still feels live for the color-band transitions.
+    tyresInterval = setInterval(pushTyres, 500);
     pushRadar();
-    radarInterval = setInterval(pushRadar, 100);
+    // Radar at 5 Hz keeps the side-bar / proximity-block updates feeling
+    // real-time without the 10 Hz of CarLeftRight + 12-channel reads.
+    radarInterval = setInterval(pushRadar, 200);
     startTelemetry();
   } catch {
     // iRacing not running yet — try again in 1 s
@@ -562,7 +571,9 @@ function startTelemetry() {
       pushStatus();
       setTimeout(tryConnect, 1000);
     }
-  }, 1000 / 30); // 30 Hz — was 60 Hz; halves WS traffic for Inputs/Wind without visible lag.
+  }, 1000 / 20); // 20 Hz — telemetry covers throttle/brake/clutch/steer.
+                 // 20 Hz still reads as smooth on the Inputs trace and
+                 // saves another ~33 % of the per-tick refreshSharedMemory.
 }
 
 tryConnect();
