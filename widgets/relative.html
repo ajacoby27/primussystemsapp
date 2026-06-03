@@ -5,14 +5,15 @@
 <title>Primus &mdash; Relative</title>
 <style>
   :root {
-    --bg-r: 13;
-    --bg-g: 18;
-    --bg-b: 32;
-    --bg-opacity: 0.88;
+    --bg-r: 10;
+    --bg-g: 12;
+    --bg-b: 20;
+    --bg-opacity: 0.92;
     --hl: #A78BFA;
-    --row-alt: rgba(255, 255, 255, 0.022);
-    --row-div: rgba(255, 255, 255, 0.05);
-    --self-bg: rgba(231, 197, 102, 0.14);
+    --gold: #e3b95c;
+    --gold-bg: rgba(227, 185, 92, 0.22);
+    --row-alt: rgba(255, 255, 255, 0.018);
+    --row-div: rgba(255, 255, 255, 0.045);
   }
   html, body {
     margin: 0; padding: 0;
@@ -91,32 +92,33 @@
     border-bottom: 1px solid var(--row-div);
   }
   table.rel tbody tr:nth-child(odd) td { background: var(--row-alt); }
-  table.rel tr.self td { background: var(--self-bg); }
+  table.rel tr.self td { background: var(--gold-bg); }
+  table.rel tr.self td.pos { color: var(--gold); font-weight: 700; }
+  table.rel tr.self td.num { color: var(--gold); }
   table.rel tr.self td.name {
-    color: #fff5d4;
+    color: #fff8e0;
     font-weight: 600;
     letter-spacing: 0.4px;
   }
-  table.rel tr.self td.cstripe { background: var(--hl); }
+  table.rel tr.self td.gap { color: var(--gold); font-weight: 700; }
   table.rel td.cstripe { width: 4px; padding: 0; }
   table.rel td.pos {
-    text-align: right;
-    width: 30px;
-    color: rgba(255, 255, 255, 0.55);
-    font-family: 'Barlow Condensed', sans-serif;
-    font-size: 11px;
-    letter-spacing: 0.06em;
-    padding-left: 8px;
+    text-align: center;
+    width: 36px;
+    color: rgba(255, 255, 255, 0.92);
+    font-family: 'Barlow', 'Segoe UI', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    padding-left: 6px;
   }
-  table.rel td.pos b { color: rgba(255, 255, 255, 0.85); font-weight: 600; }
   table.rel td.num {
     text-align: right;
-    width: 36px;
-    color: rgba(255, 255, 255, 0.55);
-    font-family: 'Barlow Condensed', sans-serif;
-    font-size: 13px;
-    letter-spacing: 0.08em;
-    padding-left: 4px;
+    width: 52px;
+    color: rgba(255, 255, 255, 0.62);
+    font-family: 'Barlow', 'Segoe UI', sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    padding-right: 8px;
   }
   table.rel td.name {
     max-width: 0; width: 100%;
@@ -126,67 +128,15 @@
     letter-spacing: 0.2px;
     padding-left: 6px;
   }
-  table.rel td.mfr {
-    width: 36px;
-    text-align: center;
-    padding-right: 4px;
-  }
-  .mfr-tag {
-    display: inline-block;
-    padding: 2px 5px;
-    border-radius: 2px;
-    background: rgba(255, 255, 255, 0.08);
-    color: rgba(255, 255, 255, 0.85);
-    font-family: 'Barlow Condensed', sans-serif;
-    font-size: 9.5px;
-    letter-spacing: 0.12em;
-    font-weight: 700;
-  }
-  table.rel td.irbox {
-    width: 96px;
-    text-align: left;
-    padding-left: 4px;
-    padding-right: 6px;
-  }
-  .ir-delta {
-    display: inline-block;
-    margin-left: 5px;
-    font-family: 'Barlow', 'Segoe UI', sans-serif;
-    font-size: 10px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.04em;
-    color: rgba(255, 255, 255, 0.45);
-    min-width: 22px;
-    text-align: left;
-  }
-  .ir-delta.up   { color: #6fdc6f; }
-  .ir-delta.down { color: #ff7a78; }
   table.rel td.gap {
     text-align: right;
-    width: 56px;
+    width: 60px;
     font-weight: 600;
     font-family: 'Barlow', 'Segoe UI', sans-serif;
     font-size: 12.5px;
     padding-right: 12px;
     color: rgba(255, 255, 255, 0.85);
   }
-  table.rel td.gap.self { color: var(--hl); }
-  /* iRating pill — text is the iRating; background is iRacing's official
-     license color (R red, D orange, C yellow, B/A green, Pro blue). */
-  .ir-pill {
-    display: inline-block;
-    min-width: 38px;
-    padding: 2px 7px;
-    border-radius: 999px;
-    font-family: 'Barlow', 'Segoe UI', sans-serif;
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.4px;
-    color: #0e0e14;
-    text-align: center;
-  }
-  .ir-pill.empty { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.45); }
   .pit-tag {
     display: inline-block;
     background: #e08746;
@@ -353,41 +303,22 @@ function render(){
   var carsByIdx={};for(var i=0;i<(relative.cars||[]).length;i++){carsByIdx[relative.cars[i].idx]=relative.cars[i];}
   var driversByIdx={};if(roster&&roster.drivers)for(var j=0;j<roster.drivers.length;j++){driversByIdx[roster.drivers[j].idx]=roster.drivers[j];}
   // Multiclass: filter to cars sharing the player's class so the gaps shown
-  // are race-relevant. Always exclude cars with classId === 0 — iRacing's
-  // pace car / safety car / AI bucket isn't a competitor.
+  // are race-relevant. Strict mode — once we know the player's class, only
+  // matching-class cars pass through. Cars without driver data (transient
+  // during roster load) are kept; cars with explicit classId=0 (pace/AI)
+  // and cars with a known mismatching class are dropped.
   var myDrv=driversByIdx[myCarIdx];
   var myClassId=myDrv?myDrv.classId:0;
   var cars=(relative.cars||[]).filter(function(c){
     var d=driversByIdx[c.idx];
-    if(d&&!d.classId)return false;
-    if(myClassId&&d&&d.classId&&d.classId!==myClassId)return false;
+    if(!d)return c.idx===myCarIdx;       // unknown driver — only keep self
+    if(!d.classId)return false;           // pace / safety / AI
+    if(myClassId&&d.classId!==myClassId)return false;
     return true;
   });
   var rows=computeRelativeRows(cars,myCarIdx,lapTime,5,5);
   if(!rows.length){tbl.innerHTML='';setStatus('empty');return;}
   setStatus('live');
-  // Compute per-driver iR delta using in-class standings. Cars are already
-  // filtered to the player's class; rank them by overall pos to get class
-  // position, then run the Coxson predictor per visible row.
-  var ranked=cars.slice().filter(function(c){return typeof c.pos==='number'&&c.pos>0;});
-  ranked.sort(function(a,b){return a.pos-b.pos;});
-  var classPosByIdx={};
-  for(var rp=0;rp<ranked.length;rp++)classPosByIdx[ranked[rp].idx]=rp+1;
-  var classDrivers=[];
-  for(var ci=0;ci<cars.length;ci++){var dd=driversByIdx[cars[ci].idx];if(dd)classDrivers.push(dd);}
-  var classCount=cars.length;
-  function deltaFor(idx){
-    var d=driversByIdx[idx];
-    if(!d||typeof d.iRating!=='number'||d.iRating<100)return null;
-    var cp=classPosByIdx[idx];if(!cp)return null;
-    var opps=[];
-    for(var qq=0;qq<classDrivers.length;qq++){
-      var od=classDrivers[qq];
-      if(od.idx===idx)continue;
-      if(typeof od.iRating==='number'&&od.iRating>=100)opps.push(od.iRating);
-    }
-    return predictIRatingChange(d.iRating,opps,cp,classCount).delta;
-  }
   var html='<tbody>';
   for(var k=0;k<rows.length;k++){
     var r=rows[k];
@@ -396,37 +327,16 @@ function render(){
     var classColor=drv.classColor||'#555';
     var pitTag=car.inPit?'<span class="pit-tag">Pit</span>':'';
     var nameInitial=fmtNameWithInitial(drv.name);
-    var nameStr=esc(truncate(nameInitial||('CarIdx '+r.idx),18));
-    var gapStr=r.where==='self'?'&#9733;':fmtGap(r.gap);
+    var nameStr=esc(truncate(nameInitial||('CarIdx '+r.idx),22));
+    var gapStr=r.where==='self'?'0.0':fmtGap(r.gap);
     var gapCls=r.where==='self'?'self':'';
-    var irRaw=drv.iRating||0;
-    var irText=fmtIR(irRaw);
-    var licBg=drv.licColor||'';
-    var irPill;
-    if(irText&&licBg){
-      var textCol=pillTextColor(licBg);
-      irPill='<span class="ir-pill" style="background:'+esc(licBg)+';color:'+textCol+';">'+esc(irText)+'</span>';
-    } else if(irText){
-      irPill='<span class="ir-pill empty">'+esc(irText)+'</span>';
-    } else {
-      irPill='<span class="ir-pill empty">&mdash;</span>';
-    }
-    var dlt=deltaFor(r.idx);
-    if(typeof dlt==='number'&&dlt!==0){
-      irPill+='<span class="ir-delta '+(dlt>0?'up':'down')+'">'+(dlt>0?'+':'')+dlt+'</span>';
-    } else if(typeof dlt==='number'){
-      irPill+='<span class="ir-delta">&#177;0</span>';
-    }
     var numStr=drv.number?'#'+esc(drv.number):'';
-    var posStr=car.pos?'<b>'+car.pos+'</b>':'';
-    var mfrStr=drv.mfr?'<span class="mfr-tag">'+esc(drv.mfr)+'</span>':'';
+    var posStr=car.pos?String(car.pos):'';
     html+='<tr class="'+(r.where==='self'?'self':'')+'">';
     html+=  '<td class="cstripe" style="background:'+esc(classColor)+';"></td>';
     html+=  '<td class="pos">'+posStr+'</td>';
     html+=  '<td class="num">'+numStr+'</td>';
     html+=  '<td class="name">'+nameStr+pitTag+'</td>';
-    html+=  '<td class="mfr">'+mfrStr+'</td>';
-    html+=  '<td class="irbox">'+irPill+'</td>';
     html+=  '<td class="gap '+gapCls+'">'+gapStr+'</td>';
     html+='</tr>';
   }
