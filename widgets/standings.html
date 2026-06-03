@@ -351,6 +351,11 @@ function pickStandingsByClass(cars,drivers,myCarIdx,leaderCount,neighborCount){
     ordered.sort(function(a,b){return a.pos-b.pos;});
     var classPosByIdx={};
     for(var m=0;m<ordered.length;m++)classPosByIdx[ordered[m].idx]=m+1;
+    // iRacing's CarIdxF2Time is "time behind leader" but in multiclass it can
+    // be the overall leader, not the class leader. Subtracting the class
+    // leader's f2Time from every car's f2Time gives the in-class gap (and
+    // makes the class leader's gap exactly zero).
+    var classLeaderF2=ordered.length?(ordered[0].f2Time||0):0;
     var ownClass=g.classId===myClassId;
     var rows=pickStandingsRows(g.cars, ownClass?myCarIdx:-1, leaderCount, ownClass?neighborCount:0);
     // Pre-compute opps per driver (other in-class iRatings) and per-row delta.
@@ -358,6 +363,7 @@ function pickStandingsByClass(cars,drivers,myCarIdx,leaderCount,neighborCount){
     for(var n=0;n<rows.length;n++){
       var r=rows[n];
       r.pos=classPosByIdx[r.idx]||r.pos;
+      r.gapToLeader=(r.gapToLeader||0)-classLeaderF2;
       var rdrv=driversByIdx[r.idx];
       r.irDelta=null;
       if(rdrv&&typeof rdrv.iRating==='number'&&rdrv.iRating>=100){
@@ -434,9 +440,11 @@ function fmtLap(sec){
   return m+':'+ss;
 }
 function fmtGap(g){
-  if(g==null||g===0)return '—';
-  if(g>=0)return '+'+g.toFixed(3);
-  return g.toFixed(3);
+  if(g==null)return '—';
+  if(g===0||Math.abs(g)<0.05)return '—';
+  // In-class gap to leader is always positive (you're behind). Display as
+  // plain seconds with one decimal — matches iRacing's standings layout.
+  return g.toFixed(1);
 }
 function esc(s){
   return String(s==null?'':s).replace(/[&<>"']/g,function(c){
