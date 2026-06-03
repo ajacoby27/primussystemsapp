@@ -102,6 +102,25 @@
   }
   table.rel tr.self td.gap { color: var(--gold); font-weight: 700; }
   table.rel td.cstripe { width: 4px; padding: 0; }
+  table.rel td.cls {
+    width: 44px;
+    text-align: center;
+    padding: 0 4px 0 6px;
+  }
+  .cls-chip {
+    display: inline-block;
+    min-width: 36px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #0e0e14;
+    text-align: center;
+    line-height: 1.3;
+  }
   table.rel td.pos {
     text-align: center;
     width: 36px;
@@ -326,9 +345,12 @@ function render(){
     var gapCls=r.where==='self'?'self':'';
     var numStr=drv.number?'#'+esc(drv.number):'';
     var posStr=car.pos?String(car.pos):'';
+    var clsName=esc(drv.className||'');
+    var clsChip=clsName?'<span class="cls-chip" style="background:'+esc(classColor)+';color:'+pillTextColor(classColor)+';">'+clsName+'</span>':'';
     html+='<tr class="'+(r.where==='self'?'self':'')+'">';
     html+=  '<td class="cstripe" style="background:'+esc(classColor)+';"></td>';
     html+=  '<td class="pos">'+posStr+'</td>';
+    html+=  '<td class="cls">'+clsChip+'</td>';
     html+=  '<td class="num">'+numStr+'</td>';
     html+=  '<td class="name">'+nameStr+pitTag+'</td>';
     html+=  '<td class="gap '+gapCls+'">'+gapStr+'</td>';
