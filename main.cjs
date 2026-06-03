@@ -305,6 +305,8 @@ ipcMain.handle('primus:deleteLap', async (_event, filename) => {
 
 // ── Overlay manager (sub-project #4) ───────────────────────────────────
 const overlays = {};        // name -> BrowserWindow
+const previewTimers = {};   // name -> timeout — auto-close after preview idle
+const PREVIEW_IDLE_MS = 10000;
 let overlayEditMode = false;
 let iracingActive = false;  // last known iRacing presence from the bridge
 let onTrackActive = false;  // last known on-track (driving) state from the bridge
@@ -343,6 +345,7 @@ function applyEditModeToWindow(win) {
 function setOverlayEditMode(on) {
   overlayEditMode = !!on;
   for (const w of Object.values(overlays)) applyEditModeToWindow(w);
+  updateOverlayVisibility();
   return overlayEditMode;
 }
 
@@ -418,6 +421,25 @@ function openOverlay(name) {
 function closeOverlay(name) {
   const w = overlays[name];
   if (w && !w.isDestroyed()) w.destroy();
+  cancelPreviewAutoClose(name);
+}
+
+function cancelPreviewAutoClose(name) {
+  if (previewTimers[name]) {
+    clearTimeout(previewTimers[name]);
+    previewTimers[name] = null;
+  }
+}
+
+function schedulePreviewAutoClose(name) {
+  cancelPreviewAutoClose(name);
+  previewTimers[name] = setTimeout(() => {
+    previewTimers[name] = null;
+    // Skip auto-close if the overlay is being shown for a "real" reason.
+    if (iracingActive && onTrackActive) return;
+    if (overlayEditMode) return;
+    closeOverlay(name);
+  }, PREVIEW_IDLE_MS);
 }
 
 ipcMain.handle('primus:openOverlay', async (_event, name) => {
@@ -490,9 +512,15 @@ function updateOverlayVisibility() {
   // Overlays follow the player's "in the cockpit, driving" state — they
   // appear when iRacing is running AND the car is on track, and they
   // disappear when the user Escapes back to the iRacing menu/garage.
-  const shouldShow = iracingActive && onTrackActive;
-  if (shouldShow) openAllEnabledOverlays();
-  else closeAllOverlays();
+  // Exception: while the user is actively adjusting (edit mode on), leave
+  // any open overlays alone so the user isn't fighting the app.
+  if (iracingActive && onTrackActive) {
+    for (const name of Object.keys(previewTimers)) cancelPreviewAutoClose(name);
+    openAllEnabledOverlays();
+    return;
+  }
+  if (overlayEditMode) return;
+  closeAllOverlays();
 }
 
 function setIracingActive(on) {
@@ -518,17 +546,25 @@ function connectToBridge() {
   catch (_) { scheduleBridgeReconnect(); return; }
   bridgeWs = ws;
   ws.on('message', (data) => {
-    let o;
-    try { o = JSON.parse(String(data)); } catch (_) { return; }
-    if (o && o.kind === 'status') {
-      setIracingActive(!!o.iracing);
-      if (o.iracing) setOnTrackActive(!!o.onTrack);
-      else            setOnTrackActive(false);
-    } else if (o && typeof o.t === 'number' && typeof o.onTrack === 'boolean') {
-      // Telemetry frame — only sent while on track; treat as a heartbeat.
+    // Cheap text-level filter before paying for JSON.parse — the bridge sends
+    // ~30 Hz of `relative`/`tyres`/`weather`/`fuel` frames that this process
+    // doesn't care about. Parsing each one for a one-byte kind check wastes
+    // ~10k allocations/s in the main process.
+    const str = String(data);
+    const isStatus = str.startsWith('{"kind":"status"');
+    if (str.startsWith('{"t":')) {
+      // Telemetry frame — sent only while on track. Acts as a heartbeat.
+      // Skip JSON.parse: presence alone is the signal.
       if (!iracingActive)  setIracingActive(true);
       if (!onTrackActive)  setOnTrackActive(true);
+      return;
     }
+    if (!isStatus) return;  // ignore relative/fuel/tyres/weather frames
+    let o;
+    try { o = JSON.parse(str); } catch (_) { return; }
+    setIracingActive(!!o.iracing);
+    if (o.iracing) setOnTrackActive(!!o.onTrack);
+    else            setOnTrackActive(false);
   });
   ws.on('close', () => {
     if (bridgeWs !== ws) return;
@@ -578,7 +614,15 @@ ipcMain.handle('primus:setOverlayConfig', async (_event, name, partial) => {
   const state = loadOverlayState();
   const next = overlayState.mergeSettings(state, name, partial);
   saveOverlayState(next);
-  broadcastOverlayConfig(name);
+  // Open the overlay if closed so the user sees a live preview of the new
+  // setting without having to drive. Auto-close after PREVIEW_IDLE_MS of
+  // inactivity unless iRacing is on track or edit mode is on.
+  const wasClosed = !overlays[name] || overlays[name].isDestroyed();
+  if (wasClosed) openOverlay(name);
+  else broadcastOverlayConfig(name);
+  if (!(iracingActive && onTrackActive) && !overlayEditMode) {
+    schedulePreviewAutoClose(name);
+  }
   return getOverlayConfig(name);
 });
 
