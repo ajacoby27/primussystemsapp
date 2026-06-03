@@ -314,7 +314,8 @@ function strengthOfField(iRs){
 // in-class position is computed by sorting same-class cars by overall pos
 // and ranking 1..N — what iRacing shows as the class number. Each row also
 // carries an irDelta (predicted iR change if the field finished now).
-function pickStandingsByClass(cars,drivers,myCarIdx,leaderCount,neighborCount){
+function pickStandingsByClass(cars,drivers,myCarIdx,leaderCount,neighborCount,otherClassCount){
+  if(otherClassCount==null)otherClassCount=leaderCount;
   var driversByIdx={};
   for(var i=0;i<(drivers||[]).length;i++)driversByIdx[drivers[i].idx]=drivers[i];
   var myDrv=driversByIdx[myCarIdx]||null;
@@ -344,9 +345,18 @@ function pickStandingsByClass(cars,drivers,myCarIdx,leaderCount,neighborCount){
   }
   var groups=[];
   for(var k in classMap)groups.push(classMap[k]);
+  // Lock the class order to the IMSA hierarchy (fastest -> slowest) so the
+  // Standings always reads GTP, LMP*, GTE, GT3, GT4, TCR top-to-bottom no
+  // matter which class the player is in. Unknown classes fall to the end
+  // and are tiebroken by car count then classId for stability.
+  var CLASS_ORDER=['GTP','LMP1','LMP2','LMP3','GTE','GT3','GT4','TCR'];
+  function classOrderIdx(name){
+    var i=CLASS_ORDER.indexOf(name);
+    return i===-1?999:i;
+  }
   groups.sort(function(a,b){
-    if(a.classId===myClassId&&b.classId!==myClassId)return -1;
-    if(b.classId===myClassId&&a.classId!==myClassId)return 1;
+    var ai=classOrderIdx(a.className),bi=classOrderIdx(b.className);
+    if(ai!==bi)return ai-bi;
     if(b.cars.length!==a.cars.length)return b.cars.length-a.cars.length;
     return a.classId-b.classId;
   });
@@ -361,7 +371,7 @@ function pickStandingsByClass(cars,drivers,myCarIdx,leaderCount,neighborCount){
     // makes the class leader's gap exactly zero).
     var classLeaderF2=ordered.length?(ordered[0].f2Time||0):0;
     var ownClass=g.classId===myClassId;
-    var rows=pickStandingsRows(g.cars, ownClass?myCarIdx:-1, leaderCount, ownClass?neighborCount:0);
+    var rows=pickStandingsRows(g.cars, ownClass?myCarIdx:-1, ownClass?leaderCount:otherClassCount, ownClass?neighborCount:0);
     // Pre-compute opps per driver (other in-class iRatings) and per-row delta.
     var classCount=g.cars.length;
     for(var n=0;n<rows.length;n++){
@@ -389,10 +399,15 @@ function pickStandingsByClass(cars,drivers,myCarIdx,leaderCount,neighborCount){
       count:g.cars.length,
       rows:rows,
     };
+  }).filter(function(g){
+    // Hide other classes entirely if otherClassCount is 0 and they have no
+    // rows. Player's class is always kept even when empty so the widget
+    // doesn't go completely blank during roster load.
+    return g.classId===myClassId||g.rows.length>0;
   });
 }
 
-var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,leaderCount:3,neighborCount:3,_dirty:false,_raf:0,_lastRenderT:0,_lastHtml:''};
+var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,leaderCount:3,neighborCount:3,otherClassCount:3,_dirty:false,_raf:0,_lastRenderT:0,_lastHtml:''};
 // Standings positions change at human-perceptible speed (not per-corner) —
 // throttling re-renders to 5 Hz cuts the table-rebuild cost without any
 // visible lag. The bridge still publishes at 30 Hz; the widget just bins
@@ -536,7 +551,7 @@ function render(){
   if(!tbl)return;
   var roster=STATE.roster,relative=STATE.relative;
   if(!relative){tbl.innerHTML='';setStatus('empty');return;}
-  var groups=pickStandingsByClass(relative.cars||[], roster?roster.drivers:[], roster?roster.myCarIdx:-1, STATE.leaderCount, STATE.neighborCount);
+  var groups=pickStandingsByClass(relative.cars||[], roster?roster.drivers:[], roster?roster.myCarIdx:-1, STATE.leaderCount, STATE.neighborCount, STATE.otherClassCount);
   var totalRows=0;for(var gi=0;gi<groups.length;gi++)totalRows+=groups[gi].rows.length;
   if(!totalRows){tbl.innerHTML='';setStatus('empty');return;}
   setStatus('live');
@@ -671,6 +686,10 @@ function applyConfig(cfg){
   }
   if(typeof cfg.neighborCount==='number'&&cfg.neighborCount>=0&&cfg.neighborCount<=10){
     STATE.neighborCount=Math.round(cfg.neighborCount);
+    scheduleRender();
+  }
+  if(typeof cfg.otherClassCount==='number'&&cfg.otherClassCount>=0&&cfg.otherClassCount<=10){
+    STATE.otherClassCount=Math.round(cfg.otherClassCount);
     scheduleRender();
   }
 }

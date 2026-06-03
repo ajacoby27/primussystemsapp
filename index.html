@@ -10842,10 +10842,11 @@ var OVERLAYS_AVAILABLE = [
   { name: 'standings', title: 'Standings', subtitle: 'Top N leaders + cars ahead and behind you, with SoF and live iR delta.',
     config: [
       { type:'opacity' },
-      { type:'color',  key:'bg',            label:'Background' },
-      { type:'color',  key:'hl',            label:'Highlight color' },
-      { type:'number', key:'leaderCount',   label:'Leaders shown',          min:0, max:10, def:3 },
-      { type:'number', key:'neighborCount', label:'Ahead/behind each side', min:0, max:10, def:3 }
+      { type:'color',  key:'bg',              label:'Background' },
+      { type:'color',  key:'hl',              label:'Highlight color' },
+      { type:'number', key:'leaderCount',     label:'Leaders shown (your class)',  min:0, max:10, def:3 },
+      { type:'number', key:'neighborCount',   label:'Ahead/behind each side',       min:0, max:10, def:3 },
+      { type:'number', key:'otherClassCount', label:'Cars shown per other class',   min:0, max:10, def:3 }
     ]
   },
   { name: 'fuel', title: 'Fuel', subtitle: 'Current fuel, per-lap avg, laps left, refuel-to-finish + a manual target.',
@@ -11026,7 +11027,20 @@ function scheduleOverlayCfgSave(name,partial){
 }
 function overlayRowToggle(headEl){
   var row=headEl.parentNode;
-  if(row)row.classList.toggle('open');
+  if(!row)return;
+  var willOpen=!row.classList.contains('open');
+  row.classList.toggle('open');
+  // Expanding a config row pops the overlay open as a live preview so the
+  // user can see what they're tweaking; collapsing closes it. If iRacing is
+  // on-track the main-process visibility loop will reopen the overlay
+  // automatically when needed.
+  var name=row.getAttribute('data-name');
+  if(!name||!window.primus)return;
+  if(willOpen){
+    Promise.resolve(window.primus.openOverlay(name)).then(refreshOverlayButtons).catch(function(){});
+  } else {
+    Promise.resolve(window.primus.closeOverlay(name)).then(refreshOverlayButtons).catch(function(){});
+  }
 }
 function overlayEnabledChange(name,on){
   if(!window.primus)return;
