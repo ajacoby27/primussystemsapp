@@ -91,6 +91,18 @@
     border-top: 1px solid rgba(255, 255, 255, 0.07);
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   }
+  table.std tr.cls-head td {
+    background: rgba(0, 0, 0, 0.28);
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    font-family: 'Barlow Condensed', sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    font-size: 10px;
+    color: rgba(255, 255, 255, 0.72);
+    padding: 4px 6px;
+  }
+  table.std tr.cls-head td.cls-label { font-weight: 700; padding-left: 10px; }
+  table.std tr.cls-head td.cls-sof   { text-align: right; padding-right: 12px; font-variant-numeric: tabular-nums; }
   table.std td.cstripe { width: 4px; padding: 0; }
   table.std td.pos {
     text-align: right;
@@ -259,6 +271,59 @@ function strengthOfField(iRs){
   var s=0;for(var i=0;i<v.length;i++)s+=Math.pow(2,-v[i]/1600);
   return Math.round(SCALE*Math.log(v.length/s));
 }
+// Multiclass: group cars by class, return one entry per class with its own
+// leaders + (if the player is in that class) the player's neighborhood. The
+// in-class position is computed by sorting same-class cars by overall pos
+// and ranking 1..N — what iRacing shows as the class number.
+function pickStandingsByClass(cars,drivers,myCarIdx,leaderCount,neighborCount){
+  var driversByIdx={};
+  for(var i=0;i<(drivers||[]).length;i++)driversByIdx[drivers[i].idx]=drivers[i];
+  var myDrv=driversByIdx[myCarIdx]||null;
+  var myClassId=myDrv?myDrv.classId:0;
+  var classMap={};
+  for(var j=0;j<(cars||[]).length;j++){
+    var c=cars[j];
+    var d=driversByIdx[c.idx];
+    var cid=(d&&d.classId)||0;
+    if(!classMap[cid]){
+      classMap[cid]={
+        classId:cid,
+        classColor:(d&&d.classColor)||'#555',
+        className:(d&&d.className)||'',
+        cars:[], iRs:[],
+      };
+    }
+    classMap[cid].cars.push(c);
+    if(d&&typeof d.iRating==='number'&&d.iRating>=100)classMap[cid].iRs.push(d.iRating);
+  }
+  var groups=[];
+  for(var k in classMap)groups.push(classMap[k]);
+  groups.sort(function(a,b){
+    if(a.classId===myClassId&&b.classId!==myClassId)return -1;
+    if(b.classId===myClassId&&a.classId!==myClassId)return 1;
+    if(b.cars.length!==a.cars.length)return b.cars.length-a.cars.length;
+    return a.classId-b.classId;
+  });
+  return groups.map(function(g){
+    var ordered=g.cars.slice().filter(function(c){return typeof c.pos==='number'&&c.pos>0;});
+    ordered.sort(function(a,b){return a.pos-b.pos;});
+    var classPosByIdx={};
+    for(var m=0;m<ordered.length;m++)classPosByIdx[ordered[m].idx]=m+1;
+    var ownClass=g.classId===myClassId;
+    var rows=pickStandingsRows(g.cars, ownClass?myCarIdx:-1, leaderCount, ownClass?neighborCount:0);
+    for(var n=0;n<rows.length;n++){
+      rows[n].pos=classPosByIdx[rows[n].idx]||rows[n].pos;
+    }
+    return {
+      classId:g.classId,
+      classColor:g.classColor,
+      className:g.className,
+      sof:strengthOfField(g.iRs.length?g.iRs:null),
+      count:g.cars.length,
+      rows:rows,
+    };
+  });
+}
 
 var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,leaderCount:3,neighborCount:3,_dirty:false,_raf:0,_lastHtml:''};
 function scheduleRender(){
@@ -351,19 +416,36 @@ function renderTopIRStats(){
     if(irEl)irEl.textContent='—';
     return;
   }
-  var iRs=(roster.drivers||[]).map(function(d){return d.iRating;});
+  var meDrv=null;
+  for(var j=0;j<(roster.drivers||[]).length;j++)if(roster.drivers[j].idx===roster.myCarIdx){meDrv=roster.drivers[j];break;}
+  var myClassId=meDrv?meDrv.classId:0;
+  // SoF and iR prediction in-class — multiclass races split the field, so
+  // the meaningful numbers are against the drivers you're actually racing.
+  var classDrivers=myClassId
+    ? (roster.drivers||[]).filter(function(d){return d.classId===myClassId;})
+    : (roster.drivers||[]);
+  var classCars=myClassId
+    ? (relative.cars||[]).filter(function(c){
+        var d=null;for(var z=0;z<(roster.drivers||[]).length;z++)if(roster.drivers[z].idx===c.idx){d=roster.drivers[z];break;}
+        return !d||d.classId===myClassId;
+      })
+    : (relative.cars||[]);
+  var iRs=classDrivers.map(function(d){return d.iRating;});
   var sof=strengthOfField(iRs);
   if(sofEl)sofEl.textContent=fmtSof(sof);
   var me=null;
-  for(var i=0;i<(relative.cars||[]).length;i++)if(relative.cars[i].idx===roster.myCarIdx){me=relative.cars[i];break;}
-  var meDrv=null;
-  for(var j=0;j<(roster.drivers||[]).length;j++)if(roster.drivers[j].idx===roster.myCarIdx){meDrv=roster.drivers[j];break;}
+  for(var i=0;i<classCars.length;i++)if(classCars[i].idx===roster.myCarIdx){me=classCars[i];break;}
   if(!me||!meDrv||!meDrv.iRating){if(irEl)irEl.textContent='—';return;}
+  // Compute in-class finishing position by ranking classCars by overall pos.
+  var ranked=classCars.slice().filter(function(c){return typeof c.pos==='number'&&c.pos>0;});
+  ranked.sort(function(a,b){return a.pos-b.pos;});
+  var classPos=ranked.length+1;
+  for(var rr=0;rr<ranked.length;rr++)if(ranked[rr].idx===roster.myCarIdx){classPos=rr+1;break;}
   var opps=[];
-  for(var k=0;k<(roster.drivers||[]).length;k++){
-    if(roster.drivers[k].idx!==roster.myCarIdx&&roster.drivers[k].iRating)opps.push(roster.drivers[k].iRating);
+  for(var k=0;k<classDrivers.length;k++){
+    if(classDrivers[k].idx!==roster.myCarIdx&&classDrivers[k].iRating)opps.push(classDrivers[k].iRating);
   }
-  var p=predictIRatingChange(meDrv.iRating,opps,me.pos||(opps.length+1),(relative.cars||[]).length);
+  var p=predictIRatingChange(meDrv.iRating,opps,classPos,classCars.length);
   if(p.delta==null){if(irEl)irEl.textContent='—';return;}
   if(irEl)irEl.textContent=(p.delta>=0?'+':'')+p.delta;
   if(irWrap){
@@ -377,48 +459,63 @@ function render(){
   if(!tbl)return;
   var roster=STATE.roster,relative=STATE.relative;
   if(!relative){tbl.innerHTML='';setStatus('empty');return;}
-  var rows=pickStandingsRows(relative.cars||[],roster?roster.myCarIdx:-1,STATE.leaderCount,STATE.neighborCount);
-  if(!rows.length){tbl.innerHTML='';setStatus('empty');return;}
+  var groups=pickStandingsByClass(relative.cars||[], roster?roster.drivers:[], roster?roster.myCarIdx:-1, STATE.leaderCount, STATE.neighborCount);
+  var totalRows=0;for(var gi=0;gi<groups.length;gi++)totalRows+=groups[gi].rows.length;
+  if(!totalRows){tbl.innerHTML='';setStatus('empty');return;}
   setStatus('live');
   var carsByIdx={};for(var i=0;i<(relative.cars||[]).length;i++)carsByIdx[relative.cars[i].idx]=relative.cars[i];
   var driversByIdx={};if(roster&&roster.drivers)for(var j=0;j<roster.drivers.length;j++)driversByIdx[roster.drivers[j].idx]=roster.drivers[j];
+  var showHeaders=groups.length>1;
   var html='<tbody>';
-  for(var k=0;k<rows.length;k++){
-    var r=rows[k];
-    if(r.separator){
-      html+='<tr class="separator"><td colspan="8">&hellip;</td></tr>';
+  for(var gx=0;gx<groups.length;gx++){
+    var grp=groups[gx];
+    if(showHeaders){
+      var label=esc(grp.className||('Class '+grp.classId));
+      label+=' <span style="opacity:0.6;">&middot; '+grp.count+'</span>';
+      var sof=grp.sof!=null?('SoF '+fmtSof(grp.sof)):'';
+      html+='<tr class="cls-head">'+
+        '<td class="cstripe" style="background:'+esc(grp.classColor||'#555')+';"></td>'+
+        '<td class="cls-label" colspan="5">'+label+'</td>'+
+        '<td class="cls-sof" colspan="2">'+sof+'</td>'+
+      '</tr>';
     }
-    var car=carsByIdx[r.idx]||{};
-    var drv=driversByIdx[r.idx]||{};
-    var classColor=drv.classColor||'#555';
-    var pitTag=car.inPit?'<span class="pit-tag">Pit</span>':'';
-    var nameStr=esc(truncate(fmtNameWithInitial(drv.name||('CarIdx '+r.idx)),16));
-    var numStr=drv.number?'#'+esc(drv.number):'';
-    var posStr=r.pos?'<b>'+r.pos+'</b>':'';
-    var mfrStr=drv.mfr?'<span class="mfr-tag">'+esc(drv.mfr)+'</span>':'';
-    var irRaw=drv.iRating||0;
-    var irText=fmtIR(irRaw);
-    var licBg=drv.licColor||'';
-    var irPill;
-    if(irText&&licBg){
-      irPill='<span class="ir-pill" style="background:'+esc(licBg)+';color:'+pillTextColor(licBg)+';">'+esc(irText)+'</span>';
-    } else if(irText){
-      irPill='<span class="ir-pill empty">'+esc(irText)+'</span>';
-    } else {
-      irPill='<span class="ir-pill empty">&mdash;</span>';
+    for(var k=0;k<grp.rows.length;k++){
+      var r=grp.rows[k];
+      if(r.separator){
+        html+='<tr class="separator"><td colspan="8">&hellip;</td></tr>';
+      }
+      var car=carsByIdx[r.idx]||{};
+      var drv=driversByIdx[r.idx]||{};
+      var classColor=drv.classColor||grp.classColor||'#555';
+      var pitTag=car.inPit?'<span class="pit-tag">Pit</span>':'';
+      var nameStr=esc(truncate(fmtNameWithInitial(drv.name||('CarIdx '+r.idx)),16));
+      var numStr=drv.number?'#'+esc(drv.number):'';
+      var posStr=r.pos?'<b>'+r.pos+'</b>':'';
+      var mfrStr=drv.mfr?'<span class="mfr-tag">'+esc(drv.mfr)+'</span>':'';
+      var irRaw=drv.iRating||0;
+      var irText=fmtIR(irRaw);
+      var licBg=drv.licColor||'';
+      var irPill;
+      if(irText&&licBg){
+        irPill='<span class="ir-pill" style="background:'+esc(licBg)+';color:'+pillTextColor(licBg)+';">'+esc(irText)+'</span>';
+      } else if(irText){
+        irPill='<span class="ir-pill empty">'+esc(irText)+'</span>';
+      } else {
+        irPill='<span class="ir-pill empty">&mdash;</span>';
+      }
+      var lastStr=fmtLap(r.lastLap);
+      var gapStr=r.where==='leader'&&r.pos===1?'—':fmtGap(r.gapToLeader);
+      html+='<tr class="'+(r.where==='self'?'self':'')+'">';
+      html+=  '<td class="cstripe" style="background:'+esc(classColor)+';"></td>';
+      html+=  '<td class="pos">'+posStr+'</td>';
+      html+=  '<td class="num">'+numStr+'</td>';
+      html+=  '<td class="mfr">'+mfrStr+'</td>';
+      html+=  '<td class="name">'+nameStr+pitTag+'</td>';
+      html+=  '<td class="ir">'+irPill+'</td>';
+      html+=  '<td class="last">'+lastStr+'</td>';
+      html+=  '<td class="gap">'+gapStr+'</td>';
+      html+='</tr>';
     }
-    var lastStr=fmtLap(r.lastLap);
-    var gapStr=r.where==='leader'&&r.pos===1?'—':fmtGap(r.gapToLeader);
-    html+='<tr class="'+(r.where==='self'?'self':'')+'">';
-    html+=  '<td class="cstripe" style="background:'+esc(classColor)+';"></td>';
-    html+=  '<td class="pos">'+posStr+'</td>';
-    html+=  '<td class="num">'+numStr+'</td>';
-    html+=  '<td class="mfr">'+mfrStr+'</td>';
-    html+=  '<td class="name">'+nameStr+pitTag+'</td>';
-    html+=  '<td class="ir">'+irPill+'</td>';
-    html+=  '<td class="last">'+lastStr+'</td>';
-    html+=  '<td class="gap">'+gapStr+'</td>';
-    html+='</tr>';
   }
   html+='</tbody>';
   // Skip the DOM write when the new table HTML matches the last one — most
