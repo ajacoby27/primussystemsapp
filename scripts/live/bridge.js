@@ -32,6 +32,21 @@ function broadcast(obj) {
   for (const c of clients) if (c.readyState === 1) c.send(msg);
 }
 
+// Dedupe by serialized payload per kind. If a push tick produces an
+// identical JSON to the previous tick (e.g. relative frame on the pit
+// lane, radar with no cars in range, weather between updates), skip
+// the WS send and the renderer wake entirely. The JSON.stringify cost
+// is paid either way; the saving is the per-client ws.send + the
+// downstream renderer message handler + render() call.
+const lastSerialized = new Map();
+function broadcastIfChanged(kind, obj) {
+  if (clients.size === 0) return;
+  const msg = JSON.stringify(obj);
+  if (lastSerialized.get(kind) === msg) return;
+  lastSerialized.set(kind, msg);
+  for (const c of clients) if (c.readyState === 1) c.send(msg);
+}
+
 function hasWidgetClients() {
   return widgetClients.size > 0;
 }
@@ -160,7 +175,7 @@ function pushWeather() {
       simTime:   sTime  && typeof sTime[0]  === 'number' ? sTime[0]  : null,
     };
     lastWeather = frame;
-    broadcast(frame);
+    broadcastIfChanged('weather', frame);
   } catch (_) { /* ignore — telemetry loop will surface disconnects */ }
 }
 
@@ -172,7 +187,7 @@ function pushRoster() {
     if (!frame) return false;
     const isFirst = !lastRoster;
     lastRoster = frame;
-    broadcast(frame);
+    broadcastIfChanged('roster', frame);
     if (isFirst) console.log('[bridge] roster built: ' + frame.drivers.length + ' drivers, myCarIdx=' + frame.myCarIdx);
     return true;
   } catch (err) {
@@ -227,7 +242,7 @@ function pushRelative() {
     }
     const frame = { kind: 'relative', cars, sessionType: getCachedSessionType() };
     lastRelative = frame;
-    broadcast(frame);
+    broadcastIfChanged('relative', frame);
   } catch (_) { /* ignore — telemetry loop will surface disconnects */ }
 }
 
@@ -327,7 +342,7 @@ function pushFuel() {
       refuelToFinish: refuel,
     };
     lastFuel = frame;
-    broadcast(frame);
+    broadcastIfChanged('fuel', frame);
   } catch (_) { /* ignore; telemetry loop will surface disconnects */ }
 }
 
@@ -380,7 +395,7 @@ function pushRadar() {
     cars.sort((a, b) => Math.abs(a.distM) - Math.abs(b.distM));
     const frame = { kind: 'radar', cars, leftRight, trackLengthM };
     lastRadar = frame;
-    broadcast(frame);
+    broadcastIfChanged('radar', frame);
   } catch (_) { /* ignore — telemetry loop surfaces disconnects */ }
 }
 
@@ -510,6 +525,7 @@ function startTelemetry() {
       cachedSessionNum = -1;
       cachedSessionType = null;
       cachedTrackLengthM = null;
+      lastSerialized.clear();
       fuelState.lapDeltas = [];
       fuelState.lastFuelAtLap = null;
       fuelState.lastLapNum = null;
