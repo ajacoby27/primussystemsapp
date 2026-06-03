@@ -46,6 +46,12 @@ test('DEFAULTS contains the Tyres widget at 260x260', () => {
   assert.strictEqual(DEFAULTS.tyres.h, 260);
 });
 
+test('DEFAULTS contains the Radar widget at 220x220', () => {
+  assert.ok(DEFAULTS.radar);
+  assert.strictEqual(DEFAULTS.radar.w, 220);
+  assert.strictEqual(DEFAULTS.radar.h, 220);
+});
+
 test('settingsFor returns defaults when state has none', () => {
   const s = settingsFor({}, 'inputs');
   assert.strictEqual(s.bg, DEFAULT_SETTINGS.bg);

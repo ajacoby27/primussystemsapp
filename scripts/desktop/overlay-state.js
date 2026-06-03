@@ -10,6 +10,7 @@ export const DEFAULTS = {
   standings: { x: null, y: null, w: 500, h: 290 },
   fuel:      { x: null, y: null, w: 260, h: 220 },
   tyres:     { x: null, y: null, w: 260, h: 260 },
+  radar:     { x: null, y: null, w: 220, h: 220 },
 };
 
 // Per-overlay user-customizable visual settings. Stored in overlay-state.json
