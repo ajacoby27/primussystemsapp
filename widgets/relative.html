@@ -313,11 +313,22 @@ function render(){
   if(!relative){tbl.innerHTML='';setStatus('empty');return;}
   var myCarIdx=roster?roster.myCarIdx:-1;
   var lapTime=roster?roster.estLapTime:90;
-  var rows=computeRelativeRows(relative.cars||[],myCarIdx,lapTime,5,5);
-  if(!rows.length){tbl.innerHTML='';setStatus('empty');return;}
-  setStatus('live');
   var carsByIdx={};for(var i=0;i<(relative.cars||[]).length;i++){carsByIdx[relative.cars[i].idx]=relative.cars[i];}
   var driversByIdx={};if(roster&&roster.drivers)for(var j=0;j<roster.drivers.length;j++){driversByIdx[roster.drivers[j].idx]=roster.drivers[j];}
+  // Multiclass: filter to cars sharing the player's class so the gaps shown
+  // are race-relevant. Drivers without a known classId (rare) pass through.
+  var myDrv=driversByIdx[myCarIdx];
+  var myClassId=myDrv?myDrv.classId:0;
+  var cars=(relative.cars||[]);
+  if(myClassId){
+    cars=cars.filter(function(c){
+      var d=driversByIdx[c.idx];
+      return !d||!d.classId||d.classId===myClassId;
+    });
+  }
+  var rows=computeRelativeRows(cars,myCarIdx,lapTime,5,5);
+  if(!rows.length){tbl.innerHTML='';setStatus('empty');return;}
+  setStatus('live');
   var html='<tbody>';
   for(var k=0;k<rows.length;k++){
     var r=rows[k];
