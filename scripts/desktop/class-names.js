@@ -34,3 +34,24 @@ export function normalizeClassName(raw) {
   if (upper.includes('TCR'))  return 'TCR';
   return trimmed;
 }
+
+// Canonical IMSA / WEC class colors. iRacing's CarClassColor sometimes lands
+// on wrong shades (or none at all), so we override for known classes and
+// fall back to whatever iRacing gave us for anything else.
+export const CLASS_COLOR_MAP = {
+  'GTP':  '#f5a623',  // amber
+  'LMP1': '#d63b3b',  // red
+  'LMP2': '#2c7be5',  // blue
+  'LMP3': '#7a3fff',  // violet
+  'GT3':  '#d63b3b',  // red
+  'GTE':  '#e07a3b',  // orange
+  'GT4':  '#3bb273',  // green
+  'TCR':  '#bdbdbd',  // grey
+};
+
+export function resolveClassColor(normalizedName, fallback) {
+  if (typeof normalizedName === 'string' && CLASS_COLOR_MAP[normalizedName]) {
+    return CLASS_COLOR_MAP[normalizedName];
+  }
+  return typeof fallback === 'string' && fallback ? fallback : '#888';
+}

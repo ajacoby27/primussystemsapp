@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { normalizeClassName, CLASS_NAME_MAP } from './class-names.js';
+import { normalizeClassName, CLASS_NAME_MAP, resolveClassColor, CLASS_COLOR_MAP } from './class-names.js';
 
 test('explicit lookup: IMSA23 -> GT3', () => {
   assert.strictEqual(normalizeClassName('IMSA23'), 'GT3');
@@ -52,4 +52,19 @@ test('whitespace around a known key still matches', () => {
 
 test('CLASS_NAME_MAP is non-empty so the explicit lookup actually exists', () => {
   assert.ok(Object.keys(CLASS_NAME_MAP).length > 0);
+});
+
+test('resolveClassColor: GT3 is red, GTP amber, LMP2 blue (IMSA canon)', () => {
+  assert.strictEqual(resolveClassColor('GT3', '#000000'), CLASS_COLOR_MAP.GT3);
+  assert.strictEqual(resolveClassColor('GTP', '#000000'), CLASS_COLOR_MAP.GTP);
+  assert.strictEqual(resolveClassColor('LMP2', '#000000'), CLASS_COLOR_MAP.LMP2);
+});
+
+test('resolveClassColor: unknown class falls back to the iRacing color', () => {
+  assert.strictEqual(resolveClassColor('Porsche Cup', '#123abc'), '#123abc');
+});
+
+test('resolveClassColor: no fallback returns grey', () => {
+  assert.strictEqual(resolveClassColor('Porsche Cup', ''), '#888');
+  assert.strictEqual(resolveClassColor('Porsche Cup', null), '#888');
 });

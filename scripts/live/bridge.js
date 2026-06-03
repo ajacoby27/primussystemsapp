@@ -13,7 +13,7 @@
 //   tyres frame:     { kind: 'tyres', lf:[i,m,o], rf:[i,m,o], lr:[i,m,o], rr:[i,m,o] } — every 200 ms; °C
 import { WebSocketServer } from 'ws';
 import { IRSDK, VARS, SESSION_DATA_KEYS } from '@emiliosp/node-iracing-sdk';
-import { normalizeClassName } from '../desktop/class-names.js';
+import { normalizeClassName, resolveClassColor } from '../desktop/class-names.js';
 
 const PORT = 8088;
 const HOST = '127.0.0.1';
@@ -110,6 +110,10 @@ function buildRoster(driverInfo) {
       rawClassName = d.CarClassRelSpeed;
     }
     const className = normalizeClassName(rawClassName);
+    // Override iRacing's CarClassColor with the canonical IMSA palette for
+    // known classes (GT3 red, LMP2 blue, GTP amber). Falls back to whatever
+    // iRacing sent for unrecognised classes.
+    const finalClassColor = resolveClassColor(className, classColor);
     drivers.push({
       idx: d.CarIdx,
       name: typeof d.UserName === 'string' && d.UserName ? d.UserName : ('CarIdx ' + d.CarIdx),
@@ -119,7 +123,7 @@ function buildRoster(driverInfo) {
       licLevel: typeof d.LicLevel === 'number' ? d.LicLevel : 0,
       licColor,
       classId: typeof d.CarClassID === 'number' ? d.CarClassID : 0,
-      classColor,
+      classColor: finalClassColor,
       className,
       mfr,
     });
