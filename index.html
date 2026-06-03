@@ -10880,6 +10880,14 @@ var OVERLAYS_AVAILABLE = [
       { type:'number', key:'optimalMin', label:'Optimal min (°C)', min:40, max:140, def:80 },
       { type:'number', key:'optimalMax', label:'Optimal max (°C)', min:40, max:140, def:100 }
     ]
+  },
+  { name: 'radar', title: 'Radar', subtitle: 'Top-down view of nearby cars for clean side-by-side battles.',
+    config: [
+      { type:'opacity' },
+      { type:'color',       key:'bg',     label:'Background' },
+      { type:'color',       key:'hl',     label:'Highlight color' },
+      { type:'numberInput', key:'rangeM', label:'Range (m)', min:10, max:300, step:5, def:60 }
+    ]
   }
 ];
 function renderOverlayList(){
