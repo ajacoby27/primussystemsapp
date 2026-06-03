@@ -204,6 +204,7 @@ function pushRelative() {
     const estTime    = ir.get(VARS.CAR_IDX_EST_TIME) || [];
     const f2Time     = ir.get(VARS.CAR_IDX_F2_TIME) || [];
     const lastLap    = ir.get(VARS.CAR_IDX_LAST_LAP_TIME) || [];
+    const bestLap    = ir.get(VARS.CAR_IDX_BEST_LAP_TIME) || [];
     const cars = [];
     const len = Math.max(lapDistPct.length, lap.length, pos.length, estTime.length);
     for (let i = 0; i < len; i++) {
@@ -220,12 +221,30 @@ function pushRelative() {
         estTime: et,
         f2Time:  typeof f2Time[i]  === 'number' && Number.isFinite(f2Time[i])  ? f2Time[i]  : 0,
         lastLap: typeof lastLap[i] === 'number' && Number.isFinite(lastLap[i]) && lastLap[i] > 0 ? lastLap[i] : 0,
+        bestLap: typeof bestLap[i] === 'number' && Number.isFinite(bestLap[i]) && bestLap[i] > 0 ? bestLap[i] : 0,
       });
     }
-    const frame = { kind: 'relative', cars };
+    const frame = { kind: 'relative', cars, sessionType: getCachedSessionType() };
     lastRelative = frame;
     broadcast(frame);
   } catch (_) { /* ignore — telemetry loop will surface disconnects */ }
+}
+
+// Cache sessionType by SessionNum so we don't YAML-parse 30 times per second.
+// Invalidates automatically when iRacing advances to the next session phase
+// (practice -> qualify -> race) and on bridge disconnect (see telemetry loop).
+let cachedSessionNum = -1;
+let cachedSessionType = null;
+function getCachedSessionType() {
+  try {
+    const numArr = ir && ir.get ? ir.get(VARS.SESSION_NUM) : null;
+    const num = numArr && typeof numArr[0] === 'number' ? numArr[0] : 0;
+    if (num !== cachedSessionNum) {
+      cachedSessionNum = num;
+      cachedSessionType = detectSessionType();
+    }
+  } catch (_) { /* swallow — fall through to cached value */ }
+  return cachedSessionType;
 }
 
 function detectSessionType() {
@@ -467,6 +486,8 @@ function startTelemetry() {
       lastRelative = null;
       lastFuel = null;
       lastTyres = null;
+      cachedSessionNum = -1;
+      cachedSessionType = null;
       fuelState.lapDeltas = [];
       fuelState.lastFuelAtLap = null;
       fuelState.lastLapNum = null;

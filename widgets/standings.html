@@ -266,7 +266,7 @@ function pickStandingsRows(cars,myCarIdx,leaderCount,neighborCount){
   for(var i=0;i<valid.length;i++)if(valid[i].idx===myCarIdx){me=valid[i];break;}
   if(!me){
     return valid.slice(0,leaderCount).map(function(c){
-      return {idx:c.idx,pos:c.pos,where:'leader',gapToLeader:c.f2Time||0,lastLap:c.lastLap||0,separator:false};
+      return {idx:c.idx,pos:c.pos,where:'leader',gapToLeader:c.f2Time||0,lastLap:c.lastLap||0,bestLap:c.bestLap||0,separator:false};
     });
   }
   var picked={};
@@ -285,7 +285,7 @@ function pickStandingsRows(cars,myCarIdx,leaderCount,neighborCount){
     else where='context';
     var sep=prev!==null&&c.pos!==prev+1;
     prev=c.pos;
-    return {idx:c.idx,pos:c.pos,where:where,gapToLeader:c.f2Time||0,lastLap:c.lastLap||0,separator:sep};
+    return {idx:c.idx,pos:c.pos,where:where,gapToLeader:c.f2Time||0,lastLap:c.lastLap||0,bestLap:c.bestLap||0,separator:sep};
   });
 }
 function predictIRatingChange(myIR,opps,myPos,numCars){
@@ -539,6 +539,9 @@ function render(){
   var carsByIdx={};for(var i=0;i<(relative.cars||[]).length;i++)carsByIdx[relative.cars[i].idx]=relative.cars[i];
   var driversByIdx={};if(roster&&roster.drivers)for(var j=0;j<roster.drivers.length;j++)driversByIdx[roster.drivers[j].idx]=roster.drivers[j];
   var showHeaders=groups.length>1;
+  // In race the rightmost column is gap-to-class-leader. In qualifying or
+  // practice the meaningful value is each driver's fastest lap so far.
+  var isRace=!relative.sessionType||relative.sessionType==='race';
   var html='<tbody>';
   for(var gx=0;gx<groups.length;gx++){
     var grp=groups[gx];
@@ -584,7 +587,14 @@ function render(){
         irPill+='<span class="ir-delta">&#177;0</span>';
       }
       var lastStr=fmtLap(r.lastLap);
-      var gapStr=r.where==='leader'&&r.pos===1?'—':fmtGap(r.gapToLeader);
+      // Race: gap-to-class-leader in the rightmost column. Qualy/practice:
+      // each driver's fastest lap of the session there instead.
+      var gapStr;
+      if(isRace){
+        gapStr=r.where==='leader'&&r.pos===1?'—':fmtGap(r.gapToLeader);
+      } else {
+        gapStr=fmtLap(r.bestLap);
+      }
       html+='<tr class="'+(r.where==='self'?'self':'')+'">';
       html+=  '<td class="cstripe" style="background:'+esc(classColor)+';"></td>';
       html+=  '<td class="pos">'+posStr+'</td>';
