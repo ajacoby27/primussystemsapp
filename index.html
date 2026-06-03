@@ -33,19 +33,6 @@ body{background-color:#0f0f14;background-image:linear-gradient(45deg,#13131a 25%
 .topt{padding:0.55rem 1rem;cursor:pointer;font-size:0.8rem;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--b1);}
 .topt:last-child{border-bottom:none;}
 .topt:hover{background:var(--b1);}
-.rep-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;border-bottom:1px solid var(--b1);padding-bottom:8px;margin-bottom:12px;}
-.rep-head .rh-series{font-family:'Barlow Condensed',sans-serif;font-size:1.3rem;font-weight:600;color:var(--txt);}
-.rep-head .rh-meta{color:var(--mut);font-size:0.8rem;}
-.rep-head .rh-upd{margin-left:auto;color:var(--mut);font-size:0.7rem;opacity:0.85;}
-.rep-toggles{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 14px;}
-.rep-banner{background:rgba(255,180,60,0.12);border:1px solid rgba(255,180,60,0.4);color:#ffb43c;font-size:0.72rem;font-weight:600;padding:0.45rem 0.75rem;border-radius:3px;margin-bottom:12px;}
-.lb{width:100%;border-collapse:collapse;font-size:0.85rem;}
-.lb th{text-align:left;color:var(--mut);font-weight:600;font-size:0.68rem;text-transform:uppercase;letter-spacing:0.06em;padding:4px 8px;border-bottom:1px solid var(--b1);}
-.lb td{padding:5px 8px;border-bottom:1px solid var(--b1);}
-.lb .lb-rank{color:var(--mut);width:2.2em;}
-.lb .lb-lap{font-variant-numeric:tabular-nums;font-weight:600;color:var(--txt);}
-.lb .lb-ir{color:var(--mut);font-variant-numeric:tabular-nums;}
-.rep-empty{color:var(--mut);font-size:0.85rem;padding:1.5rem 0;text-align:center;}
 .tel-drop{margin-bottom:1.25rem;}
 .tel-reload{font-size:0.82rem;color:var(--mut2);cursor:pointer;text-decoration:underline;}
 .tel-reload:hover{color:var(--acc2);}
@@ -591,7 +578,6 @@ body { padding-bottom: 24px; }
   <div class="nav-title">Menu</div>
   <div class="nav-item active" id="navHome" onclick="showView('welcome')">Home</div>
   <div class="nav-item" id="navSetup" onclick="showView('setup')">Setup</div>
-  <div class="nav-item" id="navReports" onclick="showView('reports')">Weekly Reports</div>
   <div class="nav-item" id="navTelemetry" onclick="showView('telemetry')">Telemetry</div>
   <div class="nav-item" id="navLive" onclick="showView('live')">Primus Live</div>
   <div class="nav-item" id="navMyLaps" onclick="showView('mylaps')">My Laps</div>
@@ -599,7 +585,7 @@ body { padding-bottom: 24px; }
 <div id="welcomeView" style="display:none;padding:3.2rem 2rem;max-width:860px;margin:0 auto;text-align:center;">
   <div class="welcome-logo">PRIMUS <em>/</em> SYSTEMS</div>
   <h1 class="welcome-title">Welcome to Primus Systems</h1>
-  <p class="welcome-sub">Your iRacing setup engineer, telemetry analyzer and weekly reports, all in one place.</p>
+  <p class="welcome-sub">Your iRacing setup engineer, telemetry analyzer and live overlays, all in one place.</p>
   <div class="welcome-cards">
     <div class="wcard" onclick="showView('setup')">
       <div class="wcard-ic">&#9881;</div>
@@ -610,11 +596,6 @@ body { padding-bottom: 24px; }
       <div class="wcard-ic">&#9678;</div>
       <div class="wcard-t" id="wcardTelT">Analyze Telemetry</div>
       <div class="wcard-d" id="wcardTelDesc">Load a lap and study your traces &amp; track map</div>
-    </div>
-    <div class="wcard" onclick="showView('reports')">
-      <div class="wcard-ic">&#9636;</div>
-      <div class="wcard-t">Weekly Reports</div>
-      <div class="wcard-d">Fastest laps of the week, by series</div>
     </div>
   </div>
   <div class="welcome-cta" style="font-size:0.92rem;color:var(--mut2);">Or press the <span class="welcome-burger"><span></span><span></span><span></span></span> menu in the top-right any time.</div>
@@ -813,7 +794,6 @@ body { padding-bottom: 24px; }
     <button class="btn btnp" onclick="goStep(1)">New Setup</button>
   </div>
 </div>
-<div id="reportsView" style="display:none;padding:1.75rem 2rem;max-width:920px;margin:0 auto;"></div>
 <div id="telemetryView" style="display:none;padding:1.75rem 2rem;max-width:1400px;margin:0 auto;"></div>
 <div id="liveView" style="display:none;padding:1.75rem 2rem;max-width:1100px;margin:0 auto;"></div>
 <div id="mylapsView" style="display:none;padding:1.75rem 2rem;max-width:1400px;margin:0 auto;"></div>
@@ -904,25 +884,23 @@ function goStep(n){
   window.scrollTo(0,0);
 }
 
-// ── WEEKLY REPORTS VIEW ─────────────────────────────────────────────────────
+// ── VIEW ROUTING ────────────────────────────────────────────────────────────
 var _navHistory=[],_currentView=null;
 function showView(v,skipHistory){
   if(!skipHistory&&_currentView&&_currentView!==v)_navHistory.push(_currentView);
   _currentView=v;
   updateBackBtn();
-  var isSetup=(v==='setup'),isReports=(v==='reports'),isWelcome=(v==='welcome'),isTel=(v==='telemetry'),isLive=(v==='live'),isMyLaps=(v==='mylaps');
+  var isSetup=(v==='setup'),isWelcome=(v==='welcome'),isTel=(v==='telemetry'),isLive=(v==='live'),isMyLaps=(v==='mylaps');
   var steps=document.querySelector('.steps');if(steps)steps.style.display=isSetup?'':'none';
   var panels=document.querySelectorAll('.panel');
   for(var i=0;i<panels.length;i++)panels[i].style.display=isSetup?'':'none';
   var wv=document.getElementById('welcomeView');if(wv)wv.style.display=isWelcome?'block':'none';
-  var rv=document.getElementById('reportsView');if(rv)rv.style.display=isReports?'block':'none';
   var tv=document.getElementById('telemetryView');if(tv)tv.style.display=isTel?'block':'none';
   var lv=document.getElementById('liveView');if(lv)lv.style.display=isLive?'block':'none';
   var ml=document.getElementById('mylapsView');if(ml)ml.style.display=isMyLaps?'block':'none';
-  var navMap={welcome:'navHome',setup:'navSetup',reports:'navReports',telemetry:'navTelemetry',live:'navLive',mylaps:'navMyLaps'};
-  ['navHome','navSetup','navReports','navTelemetry','navLive','navMyLaps'].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.toggle('active',navMap[v]===id);});
+  var navMap={welcome:'navHome',setup:'navSetup',telemetry:'navTelemetry',live:'navLive',mylaps:'navMyLaps'};
+  ['navHome','navSetup','navTelemetry','navLive','navMyLaps'].forEach(function(id){var el=document.getElementById(id);if(el)el.classList.toggle('active',navMap[v]===id);});
   closeMenu();
-  if(isReports)initReports();
   if(isTel)initTelemetry();
   if(isWelcome)welcomeInit();
   if(isLive)initLive();else liveTeardown();
@@ -955,71 +933,7 @@ function welcomeTelemetry(){
 function toggleMenu(){var d=document.getElementById('navDrawer');if(d.classList.contains('open'))closeMenu();else openMenu();}
 function openMenu(){document.getElementById('navDrawer').classList.add('open');document.getElementById('navOverlay').classList.add('open');}
 function closeMenu(){var d=document.getElementById('navDrawer');if(d)d.classList.remove('open');var o=document.getElementById('navOverlay');if(o)o.classList.remove('open');}
-var REPORTS=null,_reportsLoaded=false,repSel={key:null,cls:null,cat:'qualifying'};
-function initReports(){
-  if(_reportsLoaded){renderReports();return;}
-  var host=document.getElementById('reportsView');
-  host.innerHTML='<div class="rep-empty">Loading weekly reports…</div>';
-  fetch('data/weekly-reports.json?t='+Date.now(),{cache:'no-store'})
-    .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
-    .then(function(j){REPORTS=j;_reportsLoaded=true;renderReports();})
-    .catch(function(){host.innerHTML='<div class="rep-empty">Couldn’t load reports. If you opened this file directly (file://), it must be served over http — use the live site or serve.ps1.</div>';});
-}
 function repEsc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
-function repSeriesList(){var s=(REPORTS&&REPORTS.series)||{};return Object.keys(s).map(function(k){return {key:k,displayName:s[k].displayName,category:s[k].category};});}
-function renderReports(){
-  var host=document.getElementById('reportsView');
-  var banner=(REPORTS&&REPORTS.sample)?'<div class="rep-banner">Sample data — live iRacing results pending API access.</div>':'';
-  host.innerHTML=banner+
-    '<div class="ptitle">Weekly Reports</div>'+
-    '<div class="psub">Fastest laps of the current race week, by series. Start typing a series name.</div>'+
-    '<div class="tswrap"><input type="text" id="repSearch" placeholder="Search series e.g. GT3, IMSA, Porsche Cup" oninput="searchSeries(this.value)" autocomplete="off"><div class="tdd" id="rdd"></div></div>'+
-    '<div id="repClassRow"></div>'+
-    '<div id="repCard" style="margin-top:14px;"></div>';
-  if(repSel.key&&REPORTS.series[repSel.key]){document.getElementById('repSearch').value=REPORTS.series[repSel.key].displayName;renderClassRow();renderRepCard();}
-}
-function searchSeries(v){
-  var dd=document.getElementById('rdd');if(!dd)return;
-  if(!v||v.length<1){dd.classList.remove('open');return;}
-  var q=v.toLowerCase();
-  var res=repSeriesList().filter(function(s){return (s.displayName+' '+s.category).toLowerCase().indexOf(q)>=0;}).slice(0,8);
-  if(!res.length){dd.classList.remove('open');return;}
-  dd.innerHTML=res.map(function(s){return '<div class="topt" onclick="selSeries(\''+s.key+'\')"><span>'+repEsc(s.displayName)+'</span><span class="ttags"><span class="tt tt-m">'+repEsc(s.category)+'</span></span></div>';}).join('');
-  dd.classList.add('open');
-}
-function selSeries(key){
-  var s=REPORTS.series[key];if(!s)return;
-  repSel.key=key;repSel.cat='qualifying';
-  var classes=Object.keys(s.classes||{});repSel.cls=classes[0]||null;
-  document.getElementById('repSearch').value=s.displayName;
-  document.getElementById('rdd').classList.remove('open');
-  renderClassRow();renderRepCard();
-}
-function renderClassRow(){
-  var row=document.getElementById('repClassRow');if(!row)return;
-  var s=REPORTS.series[repSel.key];var classes=Object.keys((s&&s.classes)||{});
-  if(!s||!s.multiclass||classes.length<2){row.innerHTML='';return;}
-  row.innerHTML='<div class="rep-toggles">'+classes.map(function(c){return '<div class="pill'+(c===repSel.cls?' on':'')+'" onclick="selRepClass(\''+c+'\')">'+repEsc(c)+'</div>';}).join('')+'</div>';
-}
-function selRepClass(c){repSel.cls=c;repSel.cat='qualifying';renderClassRow();renderRepCard();}
-var REP_CATS=[['qualifying','Fastest Qualifying'],['raceLap','Fastest Race Lap'],['raceAvg','Best Race Avg'],['cars','Fastest Cars']];
-function renderRepCard(){
-  var card=document.getElementById('repCard');if(!card)return;
-  var s=REPORTS.series[repSel.key];var node=((s&&s.classes)||{})[repSel.cls];
-  if(!node){card.innerHTML='<div class="rep-empty">No data for this selection yet.</div>';return;}
-  var hasCars=Array.isArray(node.cars)&&node.cars.length>0;
-  if(repSel.cat==='cars'&&!hasCars)repSel.cat='qualifying';
-  var cats=REP_CATS.filter(function(c){return c[0]!=='cars'||hasCars;});
-  var toggles='<div class="rep-toggles">'+cats.map(function(c){return '<div class="pill'+(c[0]===repSel.cat?' on':'')+'" onclick="selRepCat(\''+c[0]+'\')">'+c[1]+'</div>';}).join('')+'</div>';
-  var rows=node[repSel.cat]||[];
-  var body=rows.length?rows.map(function(r){return '<tr><td class="lb-rank">'+r.rank+'</td><td class="lb-lap">'+repEsc(r.lap||'—')+'</td><td>'+repEsc(r.driver||'')+'</td><td class="lb-ir">'+(r.irating?'iR '+r.irating:'')+'</td><td>'+repEsc(r.car||'')+'</td></tr>';}).join(''):'<tr><td colspan="5" class="rep-empty">No laps recorded yet this week.</td></tr>';
-  var upd=node.lastFetchedUtc?'<span class="rh-upd">updated '+timeAgo(node.lastFetchedUtc)+'</span>':'';
-  var title=s.displayName+((s.multiclass&&repSel.cls)?(' · '+repSel.cls):'');
-  card.innerHTML='<div class="rep-head"><span class="rh-series">'+repEsc(title)+'</span><span class="rh-meta">Week '+(node.weekNum!=null?node.weekNum:'?')+' · '+repEsc(node.track||'')+'</span>'+upd+'</div>'+toggles+'<table class="lb"><thead><tr><th>#</th><th>Lap</th><th>Driver</th><th>iRating</th><th>Car</th></tr></thead><tbody>'+body+'</tbody></table>';
-}
-function selRepCat(c){repSel.cat=c;renderRepCard();}
-function timeAgo(iso){var d=Date.now()-Date.parse(iso);if(isNaN(d))return'';var m=Math.round(d/60000);if(m<1)return'just now';if(m<60)return m+' min ago';var h=Math.round(m/60);if(h<24)return h+'h ago';return Math.round(h/24)+'d ago';}
-document.addEventListener('click',function(e){var dd=document.getElementById('rdd');if(dd&&!e.target.closest('#reportsView .tswrap'))dd.classList.remove('open');});
 // ────────────────────────────────────────────────────────────────────────────
 
 var pillGroups=document.querySelectorAll('.pills');
@@ -11150,7 +11064,7 @@ function liveSetStatus(s,text){
 }
 function liveConnect(){
   if(LIVE._reconnect){clearTimeout(LIVE._reconnect);LIVE._reconnect=0;}
-  var ws;try{ws=new WebSocket('ws://127.0.0.1:8088');}catch(_){liveScheduleReconnect();return;}
+  var ws;try{ws=new WebSocket('ws://127.0.0.1:8088/?w=1');}catch(_){liveScheduleReconnect();return;}
   LIVE.ws=ws;
   ws.onmessage=function(ev){
     if(LIVE.ws!==ws)return;
