@@ -97,11 +97,6 @@
     font-weight: 600;
     letter-spacing: 0.4px;
   }
-  table.rel td.cstripe {
-    width: 6px;
-    padding: 0;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
-  }
   table.rel td.cls {
     width: 44px;
     text-align: center;
@@ -121,12 +116,15 @@
   }
   table.rel td.pos {
     text-align: center;
-    width: 36px;
+    width: 40px;
     color: rgba(255, 255, 255, 0.92);
     font-family: 'Barlow', 'Segoe UI', sans-serif;
     font-size: 13px;
     font-weight: 600;
-    padding-left: 6px;
+    padding-left: 12px;
+    /* Border-left becomes the class color stripe — sits on a cell with
+       actual content so it can't collapse to 0 width like an empty <td>. */
+    border-left: 6px solid transparent;
   }
   table.rel td.num {
     text-align: right;
@@ -390,8 +388,7 @@ function render(){
       irPill='<span class="ir-pill empty">&mdash;</span>';
     }
     html+='<tr class="'+(r.where==='self'?'self':'')+'">';
-    html+=  '<td class="cstripe" style="background:'+esc(classColor)+';"></td>';
-    html+=  '<td class="pos">'+posStr+'</td>';
+    html+=  '<td class="pos" style="border-left-color:'+esc(classColor)+';">'+posStr+'</td>';
     html+=  '<td class="cls">'+clsChip+'</td>';
     html+=  '<td class="num">'+numStr+'</td>';
     html+=  '<td class="name">'+nameStr+pitTag+'</td>';

@@ -473,6 +473,15 @@ function registerOverlayHotkey() {
     setOverlayEditMode(!overlayEditMode);
   });
   if (!ok) console.warn('[overlay] could not register Ctrl+Shift+O — may be in use by another app');
+  // DevTools shortcut — opens devtools on whichever Primus window is focused
+  // (main page or any overlay). Global so it works even when iRacing has
+  // focus over Primus.
+  const dt = globalShortcut.register('CommandOrControl+Shift+I', () => {
+    const focused = BrowserWindow.getFocusedWindow();
+    const target = focused && focused.webContents ? focused : mainWindow;
+    if (target && target.webContents) target.webContents.toggleDevTools();
+  });
+  if (!dt) console.warn('[overlay] could not register Ctrl+Shift+I devtools shortcut');
 }
 
 function closeAllOverlays() {

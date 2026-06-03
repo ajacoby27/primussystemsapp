@@ -87,7 +87,6 @@
   table.std tbody tr:nth-child(odd) td { background: var(--row-alt); }
   table.std tr.self td { background: var(--self-bg); }
   table.std tr.self td.name { color: #fff5d4; font-weight: 600; letter-spacing: 0.4px; }
-  table.std tr.self td.cstripe { background: var(--hl); }
   table.std tr.separator td {
     text-align: center;
     color: rgba(255, 255, 255, 0.35);
@@ -122,18 +121,14 @@
     font-weight: 600;
     vertical-align: middle;
   }
-  table.std td.cstripe {
-    width: 6px;
-    padding: 0;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
-  }
   table.std td.pos {
     text-align: right;
-    width: 30px;
+    width: 36px;
     color: rgba(255, 255, 255, 0.55);
     font-family: 'Barlow Condensed', sans-serif;
     font-size: 11px;
-    padding-left: 8px;
+    padding-left: 12px;
+    border-left: 6px solid transparent;
   }
   table.std td.pos b { color: rgba(255, 255, 255, 0.85); font-weight: 600; }
   table.std td.num {
@@ -582,15 +577,14 @@ function render(){
       label+='<span class="cls-count">'+grp.count+'</span>';
       var sof=grp.sof!=null?('SoF '+fmtSof(grp.sof)):'';
       html+='<tr class="cls-head">'+
-        '<td class="cstripe" style="background:'+esc(grp.classColor||'#555')+';"></td>'+
-        '<td class="cls-label" colspan="5">'+label+'</td>'+
+        '<td class="cls-label" style="border-left-color:'+esc(grp.classColor||'#555')+';" colspan="5">'+label+'</td>'+
         '<td class="cls-sof" colspan="2">'+sof+'</td>'+
       '</tr>';
     }
     for(var k=0;k<grp.rows.length;k++){
       var r=grp.rows[k];
       if(r.separator){
-        html+='<tr class="separator"><td colspan="8">&hellip;</td></tr>';
+        html+='<tr class="separator"><td colspan="7">&hellip;</td></tr>';
       }
       var car=carsByIdx[r.idx]||{};
       var drv=driversByIdx[r.idx]||{};
@@ -628,8 +622,7 @@ function render(){
         gapStr=fmtLap(r.bestLap);
       }
       html+='<tr class="'+(r.where==='self'?'self':'')+'">';
-      html+=  '<td class="cstripe" style="background:'+esc(classColor)+';"></td>';
-      html+=  '<td class="pos">'+posStr+'</td>';
+      html+=  '<td class="pos" style="border-left-color:'+esc(classColor)+';">'+posStr+'</td>';
       html+=  '<td class="num">'+numStr+'</td>';
       html+=  '<td class="mfr">'+mfrStr+'</td>';
       html+=  '<td class="name">'+nameStr+pitTag+'</td>';
