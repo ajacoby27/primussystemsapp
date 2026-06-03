@@ -13,6 +13,7 @@
 //   tyres frame:     { kind: 'tyres', lf:[i,m,o], rf:[i,m,o], lr:[i,m,o], rr:[i,m,o] } — every 200 ms; °C
 import { WebSocketServer } from 'ws';
 import { IRSDK, VARS, SESSION_DATA_KEYS } from '@emiliosp/node-iracing-sdk';
+import { normalizeClassName } from '../desktop/class-names.js';
 
 const PORT = 8088;
 const HOST = '127.0.0.1';
@@ -98,16 +99,17 @@ function buildRoster(driverInfo) {
       const first = d.CarScreenName.trim().split(/[\s-]+/)[0] || '';
       mfr = first.slice(0, 3).toUpperCase();
     }
-    // Class display name. iRacing's session info exposes a short name (e.g.
-    // "GT3", "GTP") on CarClassShortName; fall back to the wordier
-    // CarClassDryTireSetLimit-style field if needed. Used by the standings
-    // widget to label each class group.
-    let className = '';
+    // Class display name. iRacing's session info exposes CarClassShortName
+    // which is sometimes friendly ("GTP") and sometimes not ("IMSA23",
+    // "DALLARA P217"). Normalise via a lookup + pattern fallback so the
+    // standings widget shows what drivers actually call these classes.
+    let rawClassName = '';
     if (typeof d.CarClassShortName === 'string' && d.CarClassShortName) {
-      className = d.CarClassShortName;
+      rawClassName = d.CarClassShortName;
     } else if (typeof d.CarClassRelSpeed === 'string' && d.CarClassRelSpeed) {
-      className = d.CarClassRelSpeed;
+      rawClassName = d.CarClassRelSpeed;
     }
+    const className = normalizeClassName(rawClassName);
     drivers.push({
       idx: d.CarIdx,
       name: typeof d.UserName === 'string' && d.UserName ? d.UserName : ('CarIdx ' + d.CarIdx),

@@ -320,6 +320,10 @@ function pickStandingsByClass(cars,drivers,myCarIdx,leaderCount,neighborCount){
     var c=cars[j];
     var d=driversByIdx[c.idx];
     var cid=(d&&d.classId)||0;
+    // classId === 0 is iRacing's bucket for cars without a class (pace car,
+    // safety car, AI). Don't render a "Class 0" group — these are not actual
+    // competitors.
+    if(!cid)continue;
     if(!classMap[cid]){
       classMap[cid]={
         classId:cid,

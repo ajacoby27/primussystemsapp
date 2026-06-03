@@ -353,16 +353,16 @@ function render(){
   var carsByIdx={};for(var i=0;i<(relative.cars||[]).length;i++){carsByIdx[relative.cars[i].idx]=relative.cars[i];}
   var driversByIdx={};if(roster&&roster.drivers)for(var j=0;j<roster.drivers.length;j++){driversByIdx[roster.drivers[j].idx]=roster.drivers[j];}
   // Multiclass: filter to cars sharing the player's class so the gaps shown
-  // are race-relevant. Drivers without a known classId (rare) pass through.
+  // are race-relevant. Always exclude cars with classId === 0 — iRacing's
+  // pace car / safety car / AI bucket isn't a competitor.
   var myDrv=driversByIdx[myCarIdx];
   var myClassId=myDrv?myDrv.classId:0;
-  var cars=(relative.cars||[]);
-  if(myClassId){
-    cars=cars.filter(function(c){
-      var d=driversByIdx[c.idx];
-      return !d||!d.classId||d.classId===myClassId;
-    });
-  }
+  var cars=(relative.cars||[]).filter(function(c){
+    var d=driversByIdx[c.idx];
+    if(d&&!d.classId)return false;
+    if(myClassId&&d&&d.classId&&d.classId!==myClassId)return false;
+    return true;
+  });
   var rows=computeRelativeRows(cars,myCarIdx,lapTime,5,5);
   if(!rows.length){tbl.innerHTML='';setStatus('empty');return;}
   setStatus('live');
