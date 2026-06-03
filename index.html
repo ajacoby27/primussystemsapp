@@ -495,6 +495,21 @@ body { padding-bottom: 24px; }
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+.overlay-row-body .config-grid .cfg-num-input {
+  font-family: 'Barlow', sans-serif;
+  font-size: 12px;
+  color: var(--txt);
+  background: var(--s1);
+  border: 1px solid var(--b1);
+  border-radius: 4px;
+  padding: 4px 8px;
+  width: 90px;
+  font-variant-numeric: tabular-nums;
+}
+.overlay-row-body .config-grid .cfg-num-input:focus {
+  outline: none;
+  border-color: var(--acc2);
+}
 .overlay-row-body button {
   font-family: 'Barlow Condensed', sans-serif;
   font-size: 0.68rem;
@@ -10854,7 +10869,7 @@ var OVERLAYS_AVAILABLE = [
       { type:'opacity' },
       { type:'color',  key:'bg',     label:'Background' },
       { type:'color',  key:'hl',     label:'Highlight color' },
-      { type:'number', key:'target', label:'Fuel target (L)', min:0, max:200, def:0 }
+      { type:'numberInput', key:'target', label:'Fuel target (L)', min:0, max:9999, step:0.1, def:0 }
     ]
   },
   { name: 'tyres', title: 'Tyres', subtitle: 'Live tread temperatures for all 4 tyres (inner / middle / outer).',
@@ -10934,6 +10949,14 @@ function renderConfigRows(o){
       html+='<div class="cfg-label">'+mlEsc(c.label)+'</div>'
         +'<input type="range" min="'+nmin+'" max="'+nmax+'" id="ov_'+nkey+'_'+safe+'" oninput="overlayCfgNumber(\''+safe+'\',\''+nkey+'\',this.value)">'
         +'<div class="cfg-val" id="ov_'+nkey+'_val_'+safe+'">&mdash;</div>';
+    } else if(c.type==='numberInput'){
+      var ikey=mlEsc(c.key);
+      var imin=(typeof c.min==='number')?c.min:0;
+      var imax=(typeof c.max==='number')?c.max:9999;
+      var istep=(typeof c.step==='number')?c.step:1;
+      html+='<div class="cfg-label">'+mlEsc(c.label)+'</div>'
+        +'<input type="number" min="'+imin+'" max="'+imax+'" step="'+istep+'" class="cfg-num-input" id="ov_'+ikey+'_'+safe+'" oninput="overlayCfgNumber(\''+safe+'\',\''+ikey+'\',this.value)">'
+        +'<div></div>';
     }
   }
   return html;
@@ -10965,6 +10988,9 @@ function populateOverlayConfigInputs(name,cfg){
       el.value=String(nval);
       var valEl2=document.getElementById('ov_'+c.key+'_val_'+name);
       if(valEl2)valEl2.textContent=String(Math.round(nval));
+    } else if(c.type==='numberInput'){
+      var ival=(typeof v==='number'&&Number.isFinite(v))?v:(typeof c.def==='number'?c.def:0);
+      el.value=String(ival);
     }
   }
   applyDependsOn(name,cfg,def);
