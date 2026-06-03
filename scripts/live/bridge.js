@@ -10,7 +10,7 @@
 //   roster frame:    { kind: 'roster',   myCarIdx, estLapTime, drivers: [...] } — on connect / new clients
 //   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime,f2Time,lastLap}] } — every 100 ms (10 Hz)
 //   fuel frame:      { kind: 'fuel', current, avgPerLap, lapsThisStint, sessionType, lapsRemainInSession, lapsLeftAtPace, refuelToFinish } — every 1000 ms
-//   radar frame:     { kind: 'radar', cars:[{idx,distPct,distM}], leftRight, trackLengthM } — every 200 ms
+//   radar frame:     { kind: 'radar', cars:[{idx,distPct,distM}], leftRight, trackLengthM } — every 100 ms
 import { WebSocketServer } from 'ws';
 import { IRSDK, VARS, SESSION_DATA_KEYS } from '@emiliosp/node-iracing-sdk';
 import { normalizeClassName, resolveClassColor } from '../desktop/class-names.js';
@@ -441,9 +441,9 @@ async function tryConnect() {
     // stay current and saves another timer wake.
     fuelInterval = setInterval(pushFuel, 1000);
     pushRadar();
-    // Radar at 5 Hz keeps the side-bar / proximity-block updates feeling
-    // real-time without the 10 Hz of CarLeftRight + 12-channel reads.
-    radarInterval = setInterval(pushRadar, 200);
+    // Radar at 10 Hz — the side-bar pop and proximity-block movement need
+    // to feel instant during wheel-to-wheel battles. 5 Hz was visibly stutter.
+    radarInterval = setInterval(pushRadar, 100);
     startTelemetry();
   } catch {
     // iRacing not running yet — try again in 1 s
