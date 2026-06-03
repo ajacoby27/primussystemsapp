@@ -3,7 +3,7 @@
 // Sub-project #2: auto-spawn the bridge + watcher as managed children,
 // route their logs to %APPDATA%/Primus/logs/, surface health via IPC.
 const { app, BrowserWindow, ipcMain, shell, globalShortcut, screen } = require('electron');
-const { fork } = require('child_process');
+const { fork, spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const { WebSocket } = require('ws');
@@ -69,6 +69,29 @@ function safeAppendLog(name, stream, message) {
   } catch (_) {
     // never let a log failure crash the main process
   }
+}
+
+// Drop a Windows process's priority class to BelowNormal so iRacing
+// (NormalPriorityClass) wins CPU scheduling under contention. Fire-and-
+// forget PowerShell call — overlays still render at their normal rate
+// when the CPU has headroom; the throttling only kicks in when iRacing
+// is actually competing for cores.
+function lowerProcessPriority(pid) {
+  if (process.platform !== 'win32') return;
+  if (typeof pid !== 'number' || pid <= 0) return;
+  try {
+    const ps = spawn(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `try { (Get-Process -Id ${pid} -ErrorAction Stop).PriorityClass = 'BelowNormal' } catch {}`,
+      ],
+      { windowsHide: true, stdio: 'ignore' },
+    );
+    ps.on('error', () => { /* swallow — best effort */ });
+  } catch (_) { /* swallow */ }
 }
 
 class ChildSupervisor {
@@ -412,6 +435,13 @@ function openOverlay(name) {
     applyEditModeToWindow(win);
     win.webContents.send('primus:units', getUnits());
     broadcastOverlayConfig(name);
+    // Drop the renderer's process priority so iRacing wins CPU under
+    // contention. Best-effort — if the call fails (PowerShell missing,
+    // PID race on close, etc.) the overlay just runs at normal priority.
+    try {
+      const pid = win.webContents.getOSProcessId();
+      if (pid) lowerProcessPriority(pid);
+    } catch (_) { /* not fatal */ }
   });
 
   overlays[name] = win;
