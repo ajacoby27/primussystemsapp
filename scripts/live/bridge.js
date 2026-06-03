@@ -11,9 +11,11 @@
 //   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime,f2Time,lastLap}] } — every 33 ms (30 Hz)
 //   fuel frame:      { kind: 'fuel', current, avgPerLap, lapsThisStint, sessionType, lapsRemainInSession, lapsLeftAtPace, refuelToFinish } — every 500 ms
 //   tyres frame:     { kind: 'tyres', lf:[i,m,o], rf:[i,m,o], lr:[i,m,o], rr:[i,m,o] } — every 200 ms; °C
+//   radar frame:     { kind: 'radar', cars:[{idx,distPct,distM}], leftRight, trackLengthM } — every 100 ms
 import { WebSocketServer } from 'ws';
 import { IRSDK, VARS, SESSION_DATA_KEYS } from '@emiliosp/node-iracing-sdk';
 import { normalizeClassName, resolveClassColor } from '../desktop/class-names.js';
+import { normaliseDistPct, proximityBand, sideIndicatorsFor } from '../desktop/radar-core.js';
 
 const PORT = 8088;
 const HOST = '127.0.0.1';
@@ -43,9 +45,11 @@ let lastRoster = null;    // { kind:'roster', myCarIdx, estLapTime, drivers }
 let lastRelative = null;  // { kind:'relative', cars }
 let lastFuel = null;      // { kind:'fuel', current, avgPerLap, ... }
 let lastTyres = null;     // { kind:'tyres', lf, rf, lr, rr } — every 200 ms
+let lastRadar = null;     // { kind:'radar', cars, leftRight, trackLengthM } — every 100 ms
 let relativeInterval = null;
 let fuelInterval = null;
 let tyresInterval = null;
+let radarInterval = null;
 
 // Stint accounting state — see fuel-core.pushLapDelta.
 const fuelState = {
@@ -235,6 +239,7 @@ function pushRelative() {
 // (practice -> qualify -> race) and on bridge disconnect (see telemetry loop).
 let cachedSessionNum = -1;
 let cachedSessionType = null;
+let cachedTrackLengthM = null;
 function getCachedSessionType() {
   try {
     const numArr = ir && ir.get ? ir.get(VARS.SESSION_NUM) : null;
@@ -370,6 +375,59 @@ function pushTyres() {
   } catch (_) { /* ignore — telemetry loop surfaces disconnects */ }
 }
 
+function getCachedTrackLengthM() {
+  // WeekendInfo.TrackLength is a string like "4.16 km". Parse once and
+  // cache by SessionNum (same trick as getCachedSessionType). Returns
+  // null if the YAML isn't ready yet.
+  if (cachedTrackLengthM != null) return cachedTrackLengthM;
+  if (!ir || !ir.getSessionInfo) return null;
+  try {
+    const wi = ir.getSessionInfo(SESSION_DATA_KEYS.WEEKEND_INFO);
+    if (!wi || typeof wi.TrackLength !== 'string') return null;
+    const m = wi.TrackLength.match(/^\s*([\d.]+)\s*km/i);
+    if (!m) return null;
+    const km = parseFloat(m[1]);
+    if (!Number.isFinite(km) || km <= 0) return null;
+    cachedTrackLengthM = km * 1000;
+    return cachedTrackLengthM;
+  } catch (_) { return null; }
+}
+
+function pushRadar() {
+  if (!ir) return;
+  if (!onTrack) return;
+  if (!hasWidgetClients()) return;
+  if (!lastRoster) return;  // need myCarIdx
+  const trackLengthM = getCachedTrackLengthM();
+  if (trackLengthM == null) return;  // session YAML not ready
+  try {
+    const myIdx = lastRoster.myCarIdx;
+    const lapDistPct = ir.get(VARS.CAR_IDX_LAP_DIST_PCT) || [];
+    if (typeof lapDistPct[myIdx] !== 'number') return;
+    const myPct = lapDistPct[myIdx];
+    const lrArr = ir.get(VARS.CAR_LEFT_RIGHT);
+    const leftRight = lrArr && typeof lrArr[0] === 'number' ? lrArr[0] : 1;
+    // Settings: range default 60 m. The widget filters further if the user
+    // configured a tighter range — but sending a generous slice keeps the
+    // wire format simple and bridge config-free.
+    const RANGE_M = 300;
+    const cars = [];
+    for (let i = 0; i < lapDistPct.length; i++) {
+      if (i === myIdx) continue;
+      const raw = lapDistPct[i];
+      if (typeof raw !== 'number' || raw < 0) continue;
+      const distPct = normaliseDistPct(raw - myPct);
+      const distM = distPct * trackLengthM;
+      if (Math.abs(distM) > RANGE_M) continue;
+      cars.push({ idx: i, distPct, distM });
+    }
+    cars.sort((a, b) => Math.abs(a.distM) - Math.abs(b.distM));
+    const frame = { kind: 'radar', cars, leftRight, trackLengthM };
+    lastRadar = frame;
+    broadcast(frame);
+  } catch (_) { /* ignore — telemetry loop surfaces disconnects */ }
+}
+
 wss.on('connection', (ws, req) => {
   clients.add(ws);
   const isWidget = !!(req && req.url && req.url.indexOf('w=1') >= 0);
@@ -383,6 +441,7 @@ wss.on('connection', (ws, req) => {
   if (lastRelative) ws.send(JSON.stringify(lastRelative));
   if (lastFuel)     ws.send(JSON.stringify(lastFuel));
   if (lastTyres)    ws.send(JSON.stringify(lastTyres));
+  if (lastRadar)    ws.send(JSON.stringify(lastRadar));
   ws.on('close', () => {
     clients.delete(ws);
     widgetClients.delete(ws);
@@ -423,6 +482,8 @@ async function tryConnect() {
     fuelInterval = setInterval(pushFuel, 500);
     pushTyres();
     tyresInterval = setInterval(pushTyres, 200);
+    pushRadar();
+    radarInterval = setInterval(pushRadar, 100);
     startTelemetry();
   } catch {
     // iRacing not running yet — try again in 1 s
@@ -481,13 +542,16 @@ function startTelemetry() {
       if (relativeInterval) { clearInterval(relativeInterval); relativeInterval = null; }
       if (fuelInterval)     { clearInterval(fuelInterval);     fuelInterval     = null; }
       if (tyresInterval)    { clearInterval(tyresInterval);    tyresInterval    = null; }
+      if (radarInterval)    { clearInterval(radarInterval);    radarInterval    = null; }
       lastWeather = null;
       lastRoster = null;
       lastRelative = null;
       lastFuel = null;
       lastTyres = null;
+      lastRadar = null;
       cachedSessionNum = -1;
       cachedSessionType = null;
+      cachedTrackLengthM = null;
       fuelState.lapDeltas = [];
       fuelState.lastFuelAtLap = null;
       fuelState.lastLapNum = null;
