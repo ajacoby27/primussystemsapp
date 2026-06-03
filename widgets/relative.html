@@ -302,18 +302,12 @@ function render(){
   var lapTime=roster?roster.estLapTime:90;
   var carsByIdx={};for(var i=0;i<(relative.cars||[]).length;i++){carsByIdx[relative.cars[i].idx]=relative.cars[i];}
   var driversByIdx={};if(roster&&roster.drivers)for(var j=0;j<roster.drivers.length;j++){driversByIdx[roster.drivers[j].idx]=roster.drivers[j];}
-  // Multiclass: filter to cars sharing the player's class so the gaps shown
-  // are race-relevant. Strict mode — once we know the player's class, only
-  // matching-class cars pass through. Cars without driver data (transient
-  // during roster load) are kept; cars with explicit classId=0 (pace/AI)
-  // and cars with a known mismatching class are dropped.
-  var myDrv=driversByIdx[myCarIdx];
-  var myClassId=myDrv?myDrv.classId:0;
+  // Relative shows everyone around the player on track regardless of class —
+  // the F3 black-box behaviour. The class color stripe on each row makes the
+  // class obvious. Only pace/safety/AI cars (explicit classId=0) are dropped.
   var cars=(relative.cars||[]).filter(function(c){
     var d=driversByIdx[c.idx];
-    if(!d)return c.idx===myCarIdx;       // unknown driver — only keep self
-    if(!d.classId)return false;           // pace / safety / AI
-    if(myClassId&&d.classId!==myClassId)return false;
+    if(d&&d.classId===0)return false;
     return true;
   });
   var rows=computeRelativeRows(cars,myCarIdx,lapTime,5,5);
