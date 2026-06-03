@@ -260,6 +260,18 @@
 <script>
 // Inline copy of scripts/desktop/standings-core.js — single-file widget,
 // no module loader. Keep these in sync.
+// Canonical IMSA palette duplicated here so the stripes still render even
+// if the bridge returns an empty CarClassColor (older bridge build, or a
+// series iRacing didn't tag).
+var CLASS_COLORS={
+  'GTP':'#f5a623','LMP1':'#d63b3b','LMP2':'#2c7be5','LMP3':'#7a3fff',
+  'GT3':'#d63b3b','GTE':'#e07a3b','GT4':'#3bb273','TCR':'#bdbdbd',
+};
+function classColorFor(name,fallback){
+  if(name&&CLASS_COLORS[name])return CLASS_COLORS[name];
+  if(typeof fallback==='string'&&/^#[0-9a-fA-F]{6}$/.test(fallback))return fallback;
+  return '#888';
+}
 function pickStandingsRows(cars,myCarIdx,leaderCount,neighborCount){
   if(leaderCount==null)leaderCount=3;
   if(neighborCount==null)neighborCount=3;
@@ -330,10 +342,11 @@ function pickStandingsByClass(cars,drivers,myCarIdx,leaderCount,neighborCount,ot
     // competitors.
     if(!cid)continue;
     if(!classMap[cid]){
+      var nm=(d&&d.className)||'';
       classMap[cid]={
         classId:cid,
-        classColor:(d&&d.classColor)||'#555',
-        className:(d&&d.className)||'',
+        classColor:classColorFor(nm,d&&d.classColor),
+        className:nm,
         cars:[], drivers:[], iRs:[],
       };
     }
@@ -581,7 +594,7 @@ function render(){
       }
       var car=carsByIdx[r.idx]||{};
       var drv=driversByIdx[r.idx]||{};
-      var classColor=drv.classColor||grp.classColor||'#555';
+      var classColor=classColorFor(drv.className,drv.classColor)||grp.classColor||'#555';
       var pitTag=car.inPit?'<span class="pit-tag">Pit</span>':'';
       var nameStr=esc(truncate(fmtNameWithInitial(drv.name||('CarIdx '+r.idx)),16));
       var numStr=drv.number?'#'+esc(drv.number):'';

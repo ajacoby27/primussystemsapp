@@ -225,6 +225,18 @@
 <script>
 // Inline copy of scripts/desktop/relative-core.js — keeps the widget
 // dependency-free (single-file pattern shared with other widgets).
+// Canonical IMSA palette duplicated here so the stripes still render even
+// if the bridge returns an empty CarClassColor (older bridge build, or a
+// series iRacing didn't tag).
+var CLASS_COLORS={
+  'GTP':'#f5a623','LMP1':'#d63b3b','LMP2':'#2c7be5','LMP3':'#7a3fff',
+  'GT3':'#d63b3b','GTE':'#e07a3b','GT4':'#3bb273','TCR':'#bdbdbd',
+};
+function classColorFor(name,fallback){
+  if(name&&CLASS_COLORS[name])return CLASS_COLORS[name];
+  if(typeof fallback==='string'&&/^#[0-9a-fA-F]{6}$/.test(fallback))return fallback;
+  return '#888';
+}
 function normalizeGap(gap,lapTime){
   if(typeof lapTime!=='number'||lapTime<=0)return gap;
   var half=lapTime/2,out=gap;
@@ -356,7 +368,7 @@ function render(){
     var r=rows[k];
     var car=carsByIdx[r.idx]||{};
     var drv=driversByIdx[r.idx]||{};
-    var classColor=drv.classColor||'#555';
+    var classColor=classColorFor(drv.className,drv.classColor);
     var pitTag=car.inPit?'<span class="pit-tag">Pit</span>':'';
     var nameInitial=fmtNameWithInitial(drv.name);
     var nameStr=esc(truncate(nameInitial||('CarIdx '+r.idx),22));
