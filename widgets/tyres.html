@@ -197,7 +197,7 @@ function render(){
 
 function connect(){
   setStatus('bridge-offline');
-  var ws;try{ws=new WebSocket('ws://127.0.0.1:8088');}catch(_){scheduleReconnect();return;}
+  var ws;try{ws=new WebSocket('ws://127.0.0.1:8088/?w=1');}catch(_){scheduleReconnect();return;}
   STATE.ws=ws;
   ws.onopen=function(){if(STATE.ws!==ws)return;setStatus(STATE.tyres?'live':'waiting');};
   ws.onmessage=function(ev){

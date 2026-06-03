@@ -19,10 +19,19 @@ const HOST = '127.0.0.1';
 
 const wss = new WebSocketServer({ port: PORT, host: HOST });
 const clients = new Set();
+// Widget clients identify themselves with `?w=1` on the connection URL so the
+// bridge can skip the heavy push* SDK reads when nothing visual is listening.
+// The Primus main process connects without that flag and only consumes status.
+const widgetClients = new Set();
 
 function broadcast(obj) {
+  if (clients.size === 0) return;
   const msg = JSON.stringify(obj);
   for (const c of clients) if (c.readyState === 1) c.send(msg);
+}
+
+function hasWidgetClients() {
+  return widgetClients.size > 0;
 }
 
 let iracingConnected = false;
@@ -160,6 +169,7 @@ function pushRelative() {
   // are closed anyway. Saves the ~30 Hz cost of reading 8 CarIdx arrays
   // + JSON serialising + broadcasting for nothing.
   if (!onTrack) return;
+  if (!hasWidgetClients()) return;  // nobody to render — skip SDK reads too
   // Retry roster every tick until we have one. getSessionInfo() can be empty
   // for the first second or two after iRacing connects (the YAML hasn't been
   // populated yet); without the retry the widget would be stuck "Waiting for
@@ -239,6 +249,7 @@ function lapsRemainForSession(sessionType) {
 function pushFuel() {
   if (!ir || !fuelCore) return;
   if (!onTrack) return;  // same reasoning as pushRelative
+  if (!hasWidgetClients()) return;
   try {
     const fuelArr = ir.get(VARS.FUEL_LEVEL);
     const lapArr  = ir.get(VARS.LAP_COMPLETED);
@@ -290,6 +301,7 @@ function tempOrNull(arr) {
 function pushTyres() {
   if (!ir) return;
   if (!onTrack) return;  // skip when player is in menus/garage (same reasoning as pushRelative)
+  if (!hasWidgetClients()) return;
   try {
     // iRacing's L_FTEMP_CL/CM/CR are labelled by their position on the car's
     // reference frame: CL = closer to the LEFT side of the car, CR = closer
@@ -322,9 +334,12 @@ function pushTyres() {
   } catch (_) { /* ignore — telemetry loop surfaces disconnects */ }
 }
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
   clients.add(ws);
-  console.log('[bridge] client connected (' + clients.size + ' total)');
+  const isWidget = !!(req && req.url && req.url.indexOf('w=1') >= 0);
+  if (isWidget) widgetClients.add(ws);
+  console.log('[bridge] client connected (' + clients.size + ' total, '
+    + widgetClients.size + ' widget)');
   // Send current status (and last known weather / roster / relative) to the new client immediately
   ws.send(JSON.stringify({ kind: 'status', iracing: iracingConnected, onTrack }));
   if (lastWeather)  ws.send(JSON.stringify(lastWeather));
@@ -334,7 +349,9 @@ wss.on('connection', (ws) => {
   if (lastTyres)    ws.send(JSON.stringify(lastTyres));
   ws.on('close', () => {
     clients.delete(ws);
-    console.log('[bridge] client gone (' + clients.size + ' total)');
+    widgetClients.delete(ws);
+    console.log('[bridge] client gone (' + clients.size + ' total, '
+      + widgetClients.size + ' widget)');
   });
 });
 
@@ -393,6 +410,10 @@ function startTelemetry() {
         pushStatus();
       }
       if (!nowOnTrack) return;
+      // No widget is rendering Inputs/Wind — skip the per-tick channel reads,
+      // formatting, and broadcast. Status + heartbeat (the on-track toggle
+      // above) is enough for main to keep overlays in the right state.
+      if (!hasWidgetClients()) return;
 
       const rawThr = ir.get(VARS.THROTTLE)[0];
       const rawBrk = ir.get(VARS.BRAKE)[0];
