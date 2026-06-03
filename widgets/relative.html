@@ -5,11 +5,14 @@
 <title>Primus &mdash; Relative</title>
 <style>
   :root {
-    --bg-r: 8;
-    --bg-g: 12;
-    --bg-b: 22;
-    --bg-opacity: 0.62;
+    --bg-r: 13;
+    --bg-g: 18;
+    --bg-b: 32;
+    --bg-opacity: 0.88;
     --hl: #A78BFA;
+    --row-alt: rgba(255, 255, 255, 0.022);
+    --row-div: rgba(255, 255, 255, 0.05);
+    --self-bg: rgba(231, 197, 102, 0.14);
   }
   html, body {
     margin: 0; padding: 0;
@@ -85,15 +88,16 @@
     padding: 6px 4px;
     white-space: nowrap;
     vertical-align: middle;
+    border-bottom: 1px solid var(--row-div);
   }
-  table.rel tr.self td {
-    background: color-mix(in srgb, var(--hl) 22%, transparent);
-  }
+  table.rel tbody tr:nth-child(odd) td { background: var(--row-alt); }
+  table.rel tr.self td { background: var(--self-bg); }
   table.rel tr.self td.name {
-    color: #fff;
+    color: #fff5d4;
     font-weight: 600;
     letter-spacing: 0.4px;
   }
+  table.rel tr.self td.cstripe { background: var(--hl); }
   table.rel td.cstripe { width: 4px; padding: 0; }
   table.rel td.pos {
     text-align: right;
@@ -139,10 +143,25 @@
     font-weight: 700;
   }
   table.rel td.irbox {
-    width: 56px;
-    text-align: center;
-    padding-right: 8px;
+    width: 96px;
+    text-align: left;
+    padding-left: 4px;
+    padding-right: 6px;
   }
+  .ir-delta {
+    display: inline-block;
+    margin-left: 5px;
+    font-family: 'Barlow', 'Segoe UI', sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.45);
+    min-width: 22px;
+    text-align: left;
+  }
+  .ir-delta.up   { color: #6fdc6f; }
+  .ir-delta.down { color: #ff7a78; }
   table.rel td.gap {
     text-align: right;
     width: 56px;
@@ -158,8 +177,8 @@
   .ir-pill {
     display: inline-block;
     min-width: 38px;
-    padding: 2px 6px;
-    border-radius: 3px;
+    padding: 2px 7px;
+    border-radius: 999px;
     font-family: 'Barlow', 'Segoe UI', sans-serif;
     font-size: 10.5px;
     font-weight: 700;
@@ -225,6 +244,18 @@ function normalizeGap(gap,lapTime){
   while(out<-half)out+=lapTime;
   return out;
 }
+// Coxson approximation of the iRacing iR delta formula. Same expected-score
+// summation as in the Standings widget — keep these in sync.
+function predictIRatingChange(myIR,opps,myPos,numCars){
+  if(typeof myIR!=='number'||myIR<100)return {delta:null,expected:null};
+  var v=(opps||[]).filter(function(r){return typeof r==='number'&&r>=100;});
+  if(!v.length)return {delta:0,expected:0};
+  var exp=0.5;
+  for(var i=0;i<v.length;i++)exp+=1/(1+Math.pow(10,(v[i]-myIR)/1600));
+  var actual=numCars-myPos;
+  var K=200/Math.max(1,numCars);
+  return {delta:Math.round(K*(actual-exp)),expected:exp};
+}
 function computeRelativeRows(cars,myCarIdx,lapTime,before,after){
   if(before==null)before=5;if(after==null)after=5;
   var me=null;
@@ -245,16 +276,22 @@ function computeRelativeRows(cars,myCarIdx,lapTime,before,after){
   return enriched.slice(start,end);
 }
 
-var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,_dirty:false,_raf:0,_lastHtml:''};
+var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,_dirty:false,_raf:0,_lastRenderT:0,_lastHtml:''};
+// Same throttle reasoning as the Standings widget — visible gaps move
+// gradually so 5 Hz is plenty and saves the per-frame DOM cost.
+var MIN_RENDER_INTERVAL_MS=200;
 function scheduleRender(){
   STATE._dirty=true;
   if(STATE._raf)return;
-  STATE._raf=requestAnimationFrame(function(){
+  var elapsed=Date.now()-STATE._lastRenderT;
+  var delay=Math.max(0,MIN_RENDER_INTERVAL_MS-elapsed);
+  STATE._raf=setTimeout(function(){
     STATE._raf=0;
     if(!STATE._dirty)return;
     STATE._dirty=false;
+    STATE._lastRenderT=Date.now();
     render();
-  });
+  },delay);
 }
 function fmtClock(secs){
   if(typeof secs!=='number'||!Number.isFinite(secs))return '--:--';
@@ -329,6 +366,28 @@ function render(){
   var rows=computeRelativeRows(cars,myCarIdx,lapTime,5,5);
   if(!rows.length){tbl.innerHTML='';setStatus('empty');return;}
   setStatus('live');
+  // Compute per-driver iR delta using in-class standings. Cars are already
+  // filtered to the player's class; rank them by overall pos to get class
+  // position, then run the Coxson predictor per visible row.
+  var ranked=cars.slice().filter(function(c){return typeof c.pos==='number'&&c.pos>0;});
+  ranked.sort(function(a,b){return a.pos-b.pos;});
+  var classPosByIdx={};
+  for(var rp=0;rp<ranked.length;rp++)classPosByIdx[ranked[rp].idx]=rp+1;
+  var classDrivers=[];
+  for(var ci=0;ci<cars.length;ci++){var dd=driversByIdx[cars[ci].idx];if(dd)classDrivers.push(dd);}
+  var classCount=cars.length;
+  function deltaFor(idx){
+    var d=driversByIdx[idx];
+    if(!d||typeof d.iRating!=='number'||d.iRating<100)return null;
+    var cp=classPosByIdx[idx];if(!cp)return null;
+    var opps=[];
+    for(var qq=0;qq<classDrivers.length;qq++){
+      var od=classDrivers[qq];
+      if(od.idx===idx)continue;
+      if(typeof od.iRating==='number'&&od.iRating>=100)opps.push(od.iRating);
+    }
+    return predictIRatingChange(d.iRating,opps,cp,classCount).delta;
+  }
   var html='<tbody>';
   for(var k=0;k<rows.length;k++){
     var r=rows[k];
@@ -351,6 +410,12 @@ function render(){
       irPill='<span class="ir-pill empty">'+esc(irText)+'</span>';
     } else {
       irPill='<span class="ir-pill empty">&mdash;</span>';
+    }
+    var dlt=deltaFor(r.idx);
+    if(typeof dlt==='number'&&dlt!==0){
+      irPill+='<span class="ir-delta '+(dlt>0?'up':'down')+'">'+(dlt>0?'+':'')+dlt+'</span>';
+    } else if(typeof dlt==='number'){
+      irPill+='<span class="ir-delta">&#177;0</span>';
     }
     var numStr=drv.number?'#'+esc(drv.number):'';
     var posStr=car.pos?'<b>'+car.pos+'</b>':'';

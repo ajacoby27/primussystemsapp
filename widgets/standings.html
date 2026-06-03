@@ -5,8 +5,11 @@
 <title>Primus &mdash; Standings</title>
 <style>
   :root {
-    --bg-r: 8; --bg-g: 12; --bg-b: 22; --bg-opacity: 0.62;
+    --bg-r: 13; --bg-g: 18; --bg-b: 32; --bg-opacity: 0.88;
     --hl: #A78BFA;
+    --row-alt: rgba(255, 255, 255, 0.022);
+    --row-div: rgba(255, 255, 255, 0.05);
+    --self-bg: rgba(231, 197, 102, 0.14);
   }
   html, body {
     margin: 0; padding: 0;
@@ -76,12 +79,15 @@
     font-variant-numeric: tabular-nums;
   }
   table.std td {
-    padding: 4px 4px;
+    padding: 5px 4px;
     white-space: nowrap;
     vertical-align: middle;
+    border-bottom: 1px solid var(--row-div);
   }
-  table.std tr.self td { background: color-mix(in srgb, var(--hl) 22%, transparent); }
-  table.std tr.self td.name { color: #fff; font-weight: 600; letter-spacing: 0.4px; }
+  table.std tbody tr:nth-child(odd) td { background: var(--row-alt); }
+  table.std tr.self td { background: var(--self-bg); }
+  table.std tr.self td.name { color: #fff5d4; font-weight: 600; letter-spacing: 0.4px; }
+  table.std tr.self td.cstripe { background: var(--hl); }
   table.std tr.separator td {
     text-align: center;
     color: rgba(255, 255, 255, 0.35);
@@ -92,17 +98,30 @@
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   }
   table.std tr.cls-head td {
-    background: rgba(0, 0, 0, 0.28);
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.038);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     font-family: 'Barlow Condensed', sans-serif;
     letter-spacing: 0.14em;
     text-transform: uppercase;
-    font-size: 10px;
-    color: rgba(255, 255, 255, 0.72);
-    padding: 4px 6px;
+    font-size: 10.5px;
+    color: rgba(255, 255, 255, 0.78);
+    padding: 5px 6px;
   }
-  table.std tr.cls-head td.cls-label { font-weight: 700; padding-left: 10px; }
-  table.std tr.cls-head td.cls-sof   { text-align: right; padding-right: 12px; font-variant-numeric: tabular-nums; }
+  table.std tr.cls-head td.cls-label { font-weight: 700; padding-left: 10px; color: #fff; }
+  table.std tr.cls-head td.cls-sof   { text-align: right; padding-right: 12px; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.55); }
+  .cls-count {
+    display: inline-block;
+    background: rgba(255, 255, 255, 0.08);
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 9px;
+    margin-left: 8px;
+    color: rgba(255, 255, 255, 0.62);
+    letter-spacing: 0.1em;
+    font-weight: 600;
+    vertical-align: middle;
+  }
   table.std td.cstripe { width: 4px; padding: 0; }
   table.std td.pos {
     text-align: right;
@@ -160,8 +179,8 @@
   .ir-pill {
     display: inline-block;
     min-width: 38px;
-    padding: 2px 6px;
-    border-radius: 3px;
+    padding: 2px 7px;
+    border-radius: 999px;
     font-family: 'Barlow', 'Segoe UI', sans-serif;
     font-size: 10.5px;
     font-weight: 700;
@@ -170,6 +189,21 @@
     text-align: center;
   }
   .ir-pill.empty { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.45); }
+  .ir-delta {
+    display: inline-block;
+    margin-left: 5px;
+    font-family: 'Barlow', 'Segoe UI', sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.45);
+    min-width: 22px;
+    text-align: left;
+  }
+  .ir-delta.up   { color: #6fdc6f; }
+  .ir-delta.down { color: #ff7a78; }
+  table.std td.ir { width: 90px; text-align: left; padding-left: 4px; padding-right: 6px; }
   .pit-tag {
     display: inline-block;
     background: #e08746;
@@ -274,7 +308,8 @@ function strengthOfField(iRs){
 // Multiclass: group cars by class, return one entry per class with its own
 // leaders + (if the player is in that class) the player's neighborhood. The
 // in-class position is computed by sorting same-class cars by overall pos
-// and ranking 1..N — what iRacing shows as the class number.
+// and ranking 1..N — what iRacing shows as the class number. Each row also
+// carries an irDelta (predicted iR change if the field finished now).
 function pickStandingsByClass(cars,drivers,myCarIdx,leaderCount,neighborCount){
   var driversByIdx={};
   for(var i=0;i<(drivers||[]).length;i++)driversByIdx[drivers[i].idx]=drivers[i];
@@ -290,11 +325,14 @@ function pickStandingsByClass(cars,drivers,myCarIdx,leaderCount,neighborCount){
         classId:cid,
         classColor:(d&&d.classColor)||'#555',
         className:(d&&d.className)||'',
-        cars:[], iRs:[],
+        cars:[], drivers:[], iRs:[],
       };
     }
     classMap[cid].cars.push(c);
-    if(d&&typeof d.iRating==='number'&&d.iRating>=100)classMap[cid].iRs.push(d.iRating);
+    if(d){
+      classMap[cid].drivers.push(d);
+      if(typeof d.iRating==='number'&&d.iRating>=100)classMap[cid].iRs.push(d.iRating);
+    }
   }
   var groups=[];
   for(var k in classMap)groups.push(classMap[k]);
@@ -311,8 +349,23 @@ function pickStandingsByClass(cars,drivers,myCarIdx,leaderCount,neighborCount){
     for(var m=0;m<ordered.length;m++)classPosByIdx[ordered[m].idx]=m+1;
     var ownClass=g.classId===myClassId;
     var rows=pickStandingsRows(g.cars, ownClass?myCarIdx:-1, leaderCount, ownClass?neighborCount:0);
+    // Pre-compute opps per driver (other in-class iRatings) and per-row delta.
+    var classCount=g.cars.length;
     for(var n=0;n<rows.length;n++){
-      rows[n].pos=classPosByIdx[rows[n].idx]||rows[n].pos;
+      var r=rows[n];
+      r.pos=classPosByIdx[r.idx]||r.pos;
+      var rdrv=driversByIdx[r.idx];
+      r.irDelta=null;
+      if(rdrv&&typeof rdrv.iRating==='number'&&rdrv.iRating>=100){
+        var opps=[];
+        for(var q=0;q<g.drivers.length;q++){
+          var od=g.drivers[q];
+          if(od.idx===r.idx)continue;
+          if(typeof od.iRating==='number'&&od.iRating>=100)opps.push(od.iRating);
+        }
+        var pr=predictIRatingChange(rdrv.iRating,opps,r.pos,classCount);
+        r.irDelta=pr.delta;
+      }
     }
     return {
       classId:g.classId,
@@ -325,16 +378,24 @@ function pickStandingsByClass(cars,drivers,myCarIdx,leaderCount,neighborCount){
   });
 }
 
-var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,leaderCount:3,neighborCount:3,_dirty:false,_raf:0,_lastHtml:''};
+var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,leaderCount:3,neighborCount:3,_dirty:false,_raf:0,_lastRenderT:0,_lastHtml:''};
+// Standings positions change at human-perceptible speed (not per-corner) —
+// throttling re-renders to 5 Hz cuts the table-rebuild cost without any
+// visible lag. The bridge still publishes at 30 Hz; the widget just bins
+// frames between paints.
+var MIN_RENDER_INTERVAL_MS=200;
 function scheduleRender(){
   STATE._dirty=true;
   if(STATE._raf)return;
-  STATE._raf=requestAnimationFrame(function(){
+  var elapsed=Date.now()-STATE._lastRenderT;
+  var delay=Math.max(0,MIN_RENDER_INTERVAL_MS-elapsed);
+  STATE._raf=setTimeout(function(){
     STATE._raf=0;
     if(!STATE._dirty)return;
     STATE._dirty=false;
+    STATE._lastRenderT=Date.now();
     render();
-  });
+  },delay);
 }
 
 function fmtClock(secs){
@@ -471,7 +532,7 @@ function render(){
     var grp=groups[gx];
     if(showHeaders){
       var label=esc(grp.className||('Class '+grp.classId));
-      label+=' <span style="opacity:0.6;">&middot; '+grp.count+'</span>';
+      label+='<span class="cls-count">'+grp.count+'</span>';
       var sof=grp.sof!=null?('SoF '+fmtSof(grp.sof)):'';
       html+='<tr class="cls-head">'+
         '<td class="cstripe" style="background:'+esc(grp.classColor||'#555')+';"></td>'+
@@ -502,6 +563,13 @@ function render(){
         irPill='<span class="ir-pill empty">'+esc(irText)+'</span>';
       } else {
         irPill='<span class="ir-pill empty">&mdash;</span>';
+      }
+      var dlt=r.irDelta;
+      if(typeof dlt==='number'&&dlt!==0){
+        var dcls=dlt>0?'up':'down';
+        irPill+='<span class="ir-delta '+dcls+'">'+(dlt>0?'+':'')+dlt+'</span>';
+      } else if(typeof dlt==='number'){
+        irPill+='<span class="ir-delta">&#177;0</span>';
       }
       var lastStr=fmtLap(r.lastLap);
       var gapStr=r.where==='leader'&&r.pos===1?'—':fmtGap(r.gapToLeader);
