@@ -158,8 +158,15 @@ function scheduleReconnect(){
   STATE._reconnect=setTimeout(function(){STATE._reconnect=0;connect();},2000);
 }
 function drawTrace(ctx,buf,now,W,H,pad,plotH,color,valueFn,centered){
-  ctx.strokeStyle=color;ctx.lineWidth=STATE.lineWidth||1.6;ctx.beginPath();
-  var first=true;
+  ctx.strokeStyle=color;
+  ctx.lineWidth=STATE.lineWidth||1.6;
+  ctx.lineJoin='round';
+  ctx.lineCap='round';
+  ctx.beginPath();
+  // Collect projected (x,y) points first so we can do quadratic-curve
+  // smoothing through midpoints. Bridge samples are ~33 ms apart; drawing
+  // straight segments between them reads as a polygon at high refresh.
+  var pts=[];
   for(var i=0;i<buf.length;i++){
     var s=buf[i];
     var v=valueFn(s);
@@ -167,16 +174,29 @@ function drawTrace(ctx,buf,now,W,H,pad,plotH,color,valueFn,centered){
     var x=liveXForTime(s.t,now,10000,W,pad);
     var y;
     if(centered){
-      // -1..+1, 0 at vertical centre. +1 = top, -1 = bottom.
       var clamped=Math.max(-1,Math.min(1,v));
       y=H-pad-(plotH/2+clamped*(plotH/2));
     } else {
-      // 0..1, 0 at bottom, 1 at top.
       var c2=Math.max(0,Math.min(1,v));
       y=H-pad-c2*plotH;
     }
-    if(first){ctx.moveTo(x,y);first=false;} else ctx.lineTo(x,y);
+    pts.push({x:x,y:y});
   }
+  if(!pts.length)return;
+  if(pts.length===1){ctx.moveTo(pts[0].x,pts[0].y);ctx.lineTo(pts[0].x+0.1,pts[0].y);ctx.stroke();return;}
+  // Quadratic bezier through midpoints: each sample is a control point,
+  // segments connect midpoint-to-midpoint. Result is a smooth curve that
+  // tracks the data without overshooting peaks.
+  ctx.moveTo(pts[0].x,pts[0].y);
+  for(var j=1;j<pts.length-1;j++){
+    var midX=(pts[j].x+pts[j+1].x)/2;
+    var midY=(pts[j].y+pts[j+1].y)/2;
+    ctx.quadraticCurveTo(pts[j].x,pts[j].y,midX,midY);
+  }
+  // Final segment terminates at the last sample exactly so the leading
+  // edge of the trace stays anchored to the latest data.
+  var last=pts[pts.length-1];
+  ctx.lineTo(last.x,last.y);
   ctx.stroke();
 }
 function draw(){

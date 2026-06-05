@@ -187,10 +187,21 @@ function render(){
   }
   setStatus('live');
   var rangeM=STATE.rangeM>0?STATE.rangeM:60;
+  // Pre-compute side counts so we can assign alongside cars to the
+  // left/right column. CarLeftRight is the player's spotter — it only
+  // reports how many cars are next to us, not which one. We pair it
+  // with longitudinal proximity: cars within ALONGSIDE_M are candidates
+  // for left/right placement, walked in distance order.
+  var sides=sideIndicatorsFor(STATE.radar.leftRight);
+  var sideRemaining={left:sides.left,right:sides.right};
+  var ALONGSIDE_M=8;
   // Vertical positioning: player at 50 %; cars ahead push toward 0 %,
-  // cars behind toward 100 %. Clamp so blocks stay inside the radar.
+  // cars behind toward 100 %. Horizontal: center column unless the car
+  // is alongside AND CarLeftRight says someone's on that side.
   var html='';
-  var cars=STATE.radar.cars||[];
+  var cars=(STATE.radar.cars||[]).slice().sort(function(a,b){
+    return Math.abs(a.distM)-Math.abs(b.distM);
+  });
   for(var i=0;i<cars.length;i++){
     var c=cars[i];
     if(Math.abs(c.distM)>rangeM)continue;
@@ -198,21 +209,31 @@ function render(){
     var topPct=50-(t*42);         // 8 %..92 %, clamped below
     if(topPct<8)topPct=8;
     if(topPct>92)topPct=92;
+    var leftPct=50;
+    if(Math.abs(c.distM)<=ALONGSIDE_M){
+      if(sideRemaining.left>0){
+        leftPct=24;
+        sideRemaining.left--;
+      } else if(sideRemaining.right>0){
+        leftPct=76;
+        sideRemaining.right--;
+      }
+    }
     var band=proximityBand(c.distM);
-    html+='<div class="car t-'+band+'" style="top:'+topPct.toFixed(2)+'%;"></div>';
+    html+='<div class="car t-'+band+'" style="top:'+topPct.toFixed(2)+'%;left:'+leftPct.toFixed(2)+'%;"></div>';
   }
   if(html!==STATE._lastHtml){
     host.innerHTML=html;
     STATE._lastHtml=html;
   }
-  var sides=sideIndicatorsFor(STATE.radar.leftRight);
-  document.body.classList.toggle('has-left', sides.left>0);
-  document.body.classList.toggle('has-right',sides.right>0);
-  // "Two cars on this side" intensifies the bar.
+  // Side bars remain as a backup signal when CarLeftRight reports more
+  // cars than we could place individually (e.g. 2 on the same side).
+  document.body.classList.toggle('has-left', sideRemaining.left>0);
+  document.body.classList.toggle('has-right',sideRemaining.right>0);
   var lEl=document.querySelector('.side.l');
   var rEl=document.querySelector('.side.r');
-  if(lEl)lEl.classList.toggle('two',sides.left>=2);
-  if(rEl)rEl.classList.toggle('two',sides.right>=2);
+  if(lEl)lEl.classList.toggle('two',sideRemaining.left>=2);
+  if(rEl)rEl.classList.toggle('two',sideRemaining.right>=2);
 }
 
 function connect(){
