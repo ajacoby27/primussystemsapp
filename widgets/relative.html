@@ -356,10 +356,13 @@ function render(){
   var driversByIdx={};if(roster&&roster.drivers)for(var j=0;j<roster.drivers.length;j++){driversByIdx[roster.drivers[j].idx]=roster.drivers[j];}
   // Relative shows everyone around the player on track regardless of class —
   // the F3 black-box behaviour. The class color stripe on each row makes the
-  // class obvious. Only pace/safety/AI cars (explicit classId=0) are dropped.
+  // class obvious. Drop pace/safety/AI (classId=0) and cars with no estTime
+  // (the bridge keeps these in the frame for the Standings widget, but they
+  // have stale / zero positions that would distort the gap math here).
   var cars=(relative.cars||[]).filter(function(c){
     var d=driversByIdx[c.idx];
     if(d&&d.classId===0)return false;
+    if(!c.estTime)return false;
     return true;
   });
   var rows=computeRelativeRows(cars,myCarIdx,lapTime,5,5);

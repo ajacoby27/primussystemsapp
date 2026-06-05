@@ -118,6 +118,21 @@
   body.waiting .status { display: inline-block; }
   body.bridge-offline .status::before { content: 'Bridge offline'; }
   body.waiting .status::before { content: 'Waiting for iRacing'; }
+  /* Small live readout so we can verify what iRacing is reporting.
+     LR = CarLeftRight enum (1 clear, 2 left, 3 right, 4 both, 5 2-left,
+     6 2-right). N = cars within configured range. Bottom-right corner. */
+  .debug {
+    position: absolute;
+    bottom: 4px;
+    right: 8px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 9px;
+    letter-spacing: 0.06em;
+    color: rgba(255, 255, 255, 0.45);
+    z-index: 9;
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+  }
 </style>
 </head>
 <body class="bridge-offline">
@@ -134,6 +149,7 @@
     <div id="cars"></div>
   </div>
   <div class="status"></div>
+  <div class="debug" id="debugReadout"></div>
 <script>
 // Inline copy of scripts/desktop/radar-core.js — keeps the widget
 // dependency-free (single-file pattern shared with other widgets).
@@ -238,6 +254,12 @@ function render(){
   var rEl=document.querySelector('.side.r');
   if(lEl)lEl.classList.toggle('two',sideRemaining.left>=2);
   if(rEl)rEl.classList.toggle('two',sideRemaining.right>=2);
+  var dbg=document.getElementById('debugReadout');
+  if(dbg){
+    var inRange=0;
+    for(var d=0;d<cars.length;d++)if(Math.abs(cars[d].distM)<=rangeM)inRange++;
+    dbg.textContent='LR:'+STATE.radar.leftRight+' N:'+inRange;
+  }
 }
 
 function connect(){

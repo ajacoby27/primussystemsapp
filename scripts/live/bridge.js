@@ -221,18 +221,26 @@ function pushRelative() {
     const f2Time     = ir.get(VARS.CAR_IDX_F2_TIME) || [];
     const lastLap    = ir.get(VARS.CAR_IDX_LAST_LAP_TIME) || [];
     const bestLap    = ir.get(VARS.CAR_IDX_BEST_LAP_TIME) || [];
+    // Send every car index that has a meaningful position. The widgets
+    // decide what to do with inactive ones — Standings wants to show
+    // every driver in the session (including those in pits or who DNF'd),
+    // while Relative excludes cars with no estTime since they'd corrupt
+    // gap math.
     const cars = [];
     const len = Math.max(lapDistPct.length, lap.length, pos.length, estTime.length);
     for (let i = 0; i < len; i++) {
       const dp = lapDistPct[i];
-      const et = estTime[i];
-      if (typeof dp !== 'number' || dp < 0) continue;
-      if (typeof et !== 'number' || et === 0) continue;
+      const posI = typeof pos[i] === 'number' ? pos[i] : 0;
+      if (typeof dp !== 'number' || dp < 0) {
+        // Truly absent from the world (never joined / left session). Skip.
+        if (posI <= 0) continue;
+      }
+      const et = typeof estTime[i] === 'number' && Number.isFinite(estTime[i]) ? estTime[i] : 0;
       cars.push({
         idx: i,
-        pos: typeof pos[i] === 'number' ? pos[i] : 0,
+        pos: posI,
         lap: typeof lap[i] === 'number' ? lap[i] : 0,
-        lapDistPct: dp,
+        lapDistPct: typeof dp === 'number' && dp >= 0 ? dp : 0,
         inPit: !!inPit[i],
         estTime: et,
         f2Time:  typeof f2Time[i]  === 'number' && Number.isFinite(f2Time[i])  ? f2Time[i]  : 0,
