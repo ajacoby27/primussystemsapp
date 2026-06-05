@@ -376,6 +376,8 @@ function pushRadar() {
     const lapDistPct = ir.get(VARS.CAR_IDX_LAP_DIST_PCT) || [];
     if (typeof lapDistPct[myIdx] !== 'number') return;
     const myPct = lapDistPct[myIdx];
+    const estTime = ir.get(VARS.CAR_IDX_EST_TIME) || [];
+    const trackSurface = ir.get(VARS.CAR_IDX_TRACK_SURFACE) || [];
     const lrArr = ir.get(VARS.CAR_LEFT_RIGHT);
     const leftRight = lrArr && typeof lrArr[0] === 'number' ? lrArr[0] : 1;
     // Settings: range default 60 m. The widget filters further if the user
@@ -387,6 +389,14 @@ function pushRadar() {
       if (i === myIdx) continue;
       const raw = lapDistPct[i];
       if (typeof raw !== 'number' || raw < 0) continue;
+      // Filter ghost / inactive cars. iRacing keeps stale lapDistPct for
+      // finished, garage, or DNF cars; without these checks they show up
+      // as phantom blocks behind the player when their last-known position
+      // happens to be near the player's current one.
+      const et = estTime[i];
+      if (typeof et !== 'number' || et === 0) continue;
+      const ts = trackSurface[i];
+      if (typeof ts === 'number' && ts < 0) continue;  // not in world
       const distPct = normaliseDistPct(raw - myPct);
       const distM = distPct * trackLengthM;
       if (Math.abs(distM) > RANGE_M) continue;

@@ -194,7 +194,11 @@ function render(){
   // for left/right placement, walked in distance order.
   var sides=sideIndicatorsFor(STATE.radar.leftRight);
   var sideRemaining={left:sides.left,right:sides.right};
-  var ALONGSIDE_M=8;
+  // iRacing's CarLeftRight reports when a car is roughly within a car
+  // length lateral; longitudinally these cars can be up to ~15 m apart
+  // (overlapping rears / noses). Use that wider window so the side
+  // placement triggers on more side-by-side cases, not just dead-even.
+  var ALONGSIDE_M=15;
   // Vertical positioning: player at 50 %; cars ahead push toward 0 %,
   // cars behind toward 100 %. Horizontal: center column unless the car
   // is alongside AND CarLeftRight says someone's on that side.

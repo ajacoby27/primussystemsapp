@@ -259,16 +259,18 @@ function computeRelativeRows(cars,myCarIdx,lapTime,before,after){
   var me=null;
   for(var i=0;i<cars.length;i++)if(cars[i].idx===myCarIdx){me=cars[i];break;}
   if(!me)return [];
-  // Gap from lapDistPct difference scaled by lap time. iRacing's
-  // CarIdxEstTime is computed from averaged pace and lags real position
-  // by ~500 ms during pace changes; lapDistPct is the live track
-  // position so this updates instantly. Wrap to [-half, +half] so cars
-  // straddling the start/finish line read correctly.
+  // Gap from lapDistPct difference scaled by EACH CAR'S own lap time.
+  // Multiclass races mean a 0.05-lap-distance gap is more seconds for a
+  // GT3 than an LMP2 — using the player's lapTime for everyone made
+  // slower-class gaps under-read by ~500 ms. Each car's lastLap is the
+  // most accurate per-car pace we have; fall back to the player's
+  // estLapTime if that car hasn't completed a lap yet.
   var enriched=cars.map(function(c){
     var dp=c.lapDistPct-me.lapDistPct;
     while(dp>0.5)dp-=1;
     while(dp<-0.5)dp+=1;
-    var gap=dp*lapTime;
+    var perCarLap=(typeof c.lastLap==='number'&&c.lastLap>0)?c.lastLap:lapTime;
+    var gap=dp*perCarLap;
     var where=c.idx===myCarIdx?'self':(gap>0?'ahead':'behind');
     return {idx:c.idx,gap:gap,where:where};
   });
