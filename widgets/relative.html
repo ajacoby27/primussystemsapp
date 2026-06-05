@@ -259,11 +259,16 @@ function computeRelativeRows(cars,myCarIdx,lapTime,before,after){
   var me=null;
   for(var i=0;i<cars.length;i++)if(cars[i].idx===myCarIdx){me=cars[i];break;}
   if(!me)return [];
-  // gap = other.estTime - me.estTime: CarIdxEstTime is the time to reach
-  // the car's current track location, so a car AHEAD has driven further
-  // and has a LARGER estTime. Positive gap = ahead, negative = behind.
+  // Gap from lapDistPct difference scaled by lap time. iRacing's
+  // CarIdxEstTime is computed from averaged pace and lags real position
+  // by ~500 ms during pace changes; lapDistPct is the live track
+  // position so this updates instantly. Wrap to [-half, +half] so cars
+  // straddling the start/finish line read correctly.
   var enriched=cars.map(function(c){
-    var gap=normalizeGap(c.estTime-me.estTime,lapTime);
+    var dp=c.lapDistPct-me.lapDistPct;
+    while(dp>0.5)dp-=1;
+    while(dp<-0.5)dp+=1;
+    var gap=dp*lapTime;
     var where=c.idx===myCarIdx?'self':(gap>0?'ahead':'behind');
     return {idx:c.idx,gap:gap,where:where};
   });
