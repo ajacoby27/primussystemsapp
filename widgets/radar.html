@@ -87,21 +87,6 @@
   .car.t-close { background: var(--close); }
   .car.t-mid   { background: var(--mid); }
   .car.t-far   { background: var(--far); opacity: 0.85; }
-  .side {
-    position: absolute;
-    top: 50%;
-    width: 4px; height: 28%;
-    transform: translateY(-50%);
-    background: var(--close);
-    border-radius: 2px;
-    display: none;
-    z-index: 3;
-  }
-  .side.l { left: 50%; margin-left: -10%; }
-  .side.r { left: 50%; margin-left: calc(10% - 4px); }
-  .side.two { box-shadow: 0 0 6px var(--close); }
-  body.has-left  .side.l { display: block; }
-  body.has-right .side.r { display: block; }
   .status {
     position: absolute; bottom: 4px; left: 8px;
     font-size: 9px;
@@ -118,21 +103,6 @@
   body.waiting .status { display: inline-block; }
   body.bridge-offline .status::before { content: 'Bridge offline'; }
   body.waiting .status::before { content: 'Waiting for iRacing'; }
-  /* Small live readout so we can verify what iRacing is reporting.
-     LR = CarLeftRight enum (1 clear, 2 left, 3 right, 4 both, 5 2-left,
-     6 2-right). N = cars within configured range. Bottom-right corner. */
-  .debug {
-    position: absolute;
-    bottom: 4px;
-    right: 8px;
-    font-family: 'Barlow Condensed', sans-serif;
-    font-size: 9px;
-    letter-spacing: 0.06em;
-    color: rgba(255, 255, 255, 0.45);
-    z-index: 9;
-    pointer-events: none;
-    font-variant-numeric: tabular-nums;
-  }
 </style>
 </head>
 <body class="bridge-offline">
@@ -143,13 +113,10 @@
   </div>
   <div class="heading">Radar</div>
   <div class="radar">
-    <div class="side l"></div>
-    <div class="side r"></div>
     <div class="player"></div>
     <div id="cars"></div>
   </div>
   <div class="status"></div>
-  <div class="debug" id="debugReadout"></div>
 <script>
 // Inline copy of scripts/desktop/radar-core.js — keeps the widget
 // dependency-free (single-file pattern shared with other widgets).
@@ -203,21 +170,16 @@ function render(){
   }
   setStatus('live');
   var rangeM=STATE.rangeM>0?STATE.rangeM:60;
-  // Pre-compute side counts so we can assign alongside cars to the
-  // left/right column. CarLeftRight is the player's spotter — it only
-  // reports how many cars are next to us, not which one. We pair it
-  // with longitudinal proximity: cars within ALONGSIDE_M are candidates
-  // for left/right placement, walked in distance order.
+  // Alongside = within one car length (~8 m) longitudinally. CarLeftRight
+  // is the player's spotter; when it fires (2/3/4/5/6) we use it to pick
+  // the correct side. When it doesn't fire — which happens often because
+  // iRacing's spotter only triggers at very tight lateral proximity — we
+  // alternate L/R as a fallback so close cars still appear beside the
+  // player block instead of stacking on top of it.
   var sides=sideIndicatorsFor(STATE.radar.leftRight);
   var sideRemaining={left:sides.left,right:sides.right};
-  // iRacing's CarLeftRight reports when a car is roughly within a car
-  // length lateral; longitudinally these cars can be up to ~15 m apart
-  // (overlapping rears / noses). Use that wider window so the side
-  // placement triggers on more side-by-side cases, not just dead-even.
-  var ALONGSIDE_M=15;
-  // Vertical positioning: player at 50 %; cars ahead push toward 0 %,
-  // cars behind toward 100 %. Horizontal: center column unless the car
-  // is alongside AND CarLeftRight says someone's on that side.
+  var ALONGSIDE_M=8;
+  var fallbackSide='left';
   var html='';
   var cars=(STATE.radar.cars||[]).slice().sort(function(a,b){
     return Math.abs(a.distM)-Math.abs(b.distM);
@@ -226,17 +188,23 @@ function render(){
     var c=cars[i];
     if(Math.abs(c.distM)>rangeM)continue;
     var t=c.distM/rangeM;        // -1..+1; negative = ahead
-    var topPct=50-(t*42);         // 8 %..92 %, clamped below
+    var topPct=50-(t*42);
     if(topPct<8)topPct=8;
     if(topPct>92)topPct=92;
     var leftPct=50;
     if(Math.abs(c.distM)<=ALONGSIDE_M){
       if(sideRemaining.left>0){
-        leftPct=24;
+        leftPct=22;
         sideRemaining.left--;
       } else if(sideRemaining.right>0){
-        leftPct=76;
+        leftPct=78;
         sideRemaining.right--;
+      } else {
+        // CarLeftRight didn't account for this close car — pick a side
+        // deterministically alternating. Better to show it beside the
+        // player than directly on top.
+        leftPct=fallbackSide==='left'?22:78;
+        fallbackSide=fallbackSide==='left'?'right':'left';
       }
     }
     var band=proximityBand(c.distM);
@@ -246,20 +214,8 @@ function render(){
     host.innerHTML=html;
     STATE._lastHtml=html;
   }
-  // Side bars remain as a backup signal when CarLeftRight reports more
-  // cars than we could place individually (e.g. 2 on the same side).
-  document.body.classList.toggle('has-left', sideRemaining.left>0);
-  document.body.classList.toggle('has-right',sideRemaining.right>0);
-  var lEl=document.querySelector('.side.l');
-  var rEl=document.querySelector('.side.r');
-  if(lEl)lEl.classList.toggle('two',sideRemaining.left>=2);
-  if(rEl)rEl.classList.toggle('two',sideRemaining.right>=2);
-  var dbg=document.getElementById('debugReadout');
-  if(dbg){
-    var inRange=0;
-    for(var d=0;d<cars.length;d++)if(Math.abs(cars[d].distM)<=rangeM)inRange++;
-    dbg.textContent='LR:'+STATE.radar.leftRight+' N:'+inRange;
-  }
+  // Side bars dropped — the car blocks themselves now carry the L/R signal.
+  document.body.classList.remove('has-left','has-right');
 }
 
 function connect(){
