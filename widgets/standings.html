@@ -415,24 +415,19 @@ function pickStandingsByClass(cars,drivers,myCarIdx,leaderCount,neighborCount,ot
   });
 }
 
-var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,leaderCount:3,neighborCount:3,otherClassCount:3,_dirty:false,_raf:0,_lastRenderT:0,_lastHtml:''};
-// Standings positions change at human-perceptible speed (not per-corner) —
-// throttling re-renders to 5 Hz cuts the table-rebuild cost without any
-// visible lag. The bridge still publishes at 30 Hz; the widget just bins
-// frames between paints.
-var MIN_RENDER_INTERVAL_MS=200;
+var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,leaderCount:3,neighborCount:3,otherClassCount:3,_dirty:false,_raf:0,_lastHtml:''};
+// rAF-coalesce so back-to-back bridge frames within one paint collapse
+// to one render. Skip-if-same-HTML below short-circuits the DOM write
+// when content didn't actually change.
 function scheduleRender(){
   STATE._dirty=true;
   if(STATE._raf)return;
-  var elapsed=Date.now()-STATE._lastRenderT;
-  var delay=Math.max(0,MIN_RENDER_INTERVAL_MS-elapsed);
-  STATE._raf=setTimeout(function(){
+  STATE._raf=requestAnimationFrame(function(){
     STATE._raf=0;
     if(!STATE._dirty)return;
     STATE._dirty=false;
-    STATE._lastRenderT=Date.now();
     render();
-  },delay);
+  });
 }
 
 function fmtClock(secs){

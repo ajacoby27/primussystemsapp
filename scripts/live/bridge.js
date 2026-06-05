@@ -1,6 +1,6 @@
 // scripts/live/bridge.js
 // Reads live iRacing telemetry via @emiliosp/node-iracing-sdk and broadcasts
-// { t, thr, brk, onTrack } frames on ws://127.0.0.1:8088 at ~20 Hz.
+// { t, thr, brk, onTrack } frames on ws://127.0.0.1:8088 at ~30 Hz.
 // Run with:  node scripts/live/bridge.js   (or  npm run live)
 //
 // Wire format:
@@ -8,7 +8,7 @@
 //   telemetry frame: { t: ms, thr: 0-1, brk: 0-1, clt: 0-1, str: rad, onTrack: true, yaw: rad }
 //   weather frame:   { kind: 'weather',  windSpeed: m/s, windDir: rad, trackTemp: C, airTemp: C, simTime: sec } — every ~500 ms
 //   roster frame:    { kind: 'roster',   myCarIdx, estLapTime, drivers: [...] } — on connect / new clients
-//   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime,f2Time,lastLap}] } — every 100 ms (10 Hz)
+//   relative frame:  { kind: 'relative', cars: [{idx,pos,lap,lapDistPct,inPit,estTime,f2Time,lastLap}] } — every 33 ms (30 Hz)
 //   fuel frame:      { kind: 'fuel', current, avgPerLap, lapsThisStint, sessionType, lapsRemainInSession, lapsLeftAtPace, refuelToFinish } — every 1000 ms
 //   radar frame:     { kind: 'radar', cars:[{idx,distPct,distM}], leftRight, trackLengthM } — every 100 ms
 import { WebSocketServer } from 'ws';
@@ -445,15 +445,11 @@ async function tryConnect() {
     weatherInterval = setInterval(pushWeather, 500);
     pushRoster();
     pushRelative();
-    // Rate-tuned for iRacing FPS: each push wakes the bridge, reads SDK
-    // shared memory, JSON-stringifies, and broadcasts. The Standings and
-    // Relative widgets already throttle their renders to 5 Hz, so 30 Hz
-    // bridge sends were wasted work. 10 Hz keeps gaps visibly fresh while
-    // saving ~67 % of bridge CPU on this path.
-    relativeInterval = setInterval(pushRelative, 100);
+    // 30 Hz so the position gaps and class indicators stay snappy.
+    // broadcastIfChanged means stable frames (pit lane, formation lap)
+    // still cost nothing on the wire even at this rate.
+    relativeInterval = setInterval(pushRelative, 33);
     pushFuel();
-    // Fuel changes one delta per lap — 1 Hz is plenty for the readout to
-    // stay current and saves another timer wake.
     fuelInterval = setInterval(pushFuel, 1000);
     pushRadar();
     // Radar at 10 Hz — the side-bar pop and proximity-block movement need
@@ -536,9 +532,7 @@ function startTelemetry() {
       pushStatus();
       setTimeout(tryConnect, 1000);
     }
-  }, 1000 / 20); // 20 Hz — telemetry covers throttle/brake/clutch/steer.
-                 // 20 Hz still reads as smooth on the Inputs trace and
-                 // saves another ~33 % of the per-tick refreshSharedMemory.
+  }, 1000 / 30); // 30 Hz — needed for the Inputs trace to read continuous.
 }
 
 tryConnect();

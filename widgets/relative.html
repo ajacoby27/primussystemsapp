@@ -274,22 +274,19 @@ function computeRelativeRows(cars,myCarIdx,lapTime,before,after){
   return enriched.slice(start,end);
 }
 
-var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,_dirty:false,_raf:0,_lastRenderT:0,_lastHtml:''};
-// Same throttle reasoning as the Standings widget — visible gaps move
-// gradually so 5 Hz is plenty and saves the per-frame DOM cost.
-var MIN_RENDER_INTERVAL_MS=200;
+var STATE={ws:null,_reconnect:0,roster:null,relative:null,weather:null,_dirty:false,_raf:0,_lastHtml:''};
+// rAF-coalesce so multiple frames within one paint collapse to one
+// render. Skip-if-same-HTML below absorbs the cost when nothing
+// visible changed.
 function scheduleRender(){
   STATE._dirty=true;
   if(STATE._raf)return;
-  var elapsed=Date.now()-STATE._lastRenderT;
-  var delay=Math.max(0,MIN_RENDER_INTERVAL_MS-elapsed);
-  STATE._raf=setTimeout(function(){
+  STATE._raf=requestAnimationFrame(function(){
     STATE._raf=0;
     if(!STATE._dirty)return;
     STATE._dirty=false;
-    STATE._lastRenderT=Date.now();
     render();
-  },delay);
+  });
 }
 function fmtClock(secs){
   if(typeof secs!=='number'||!Number.isFinite(secs))return '--:--';
